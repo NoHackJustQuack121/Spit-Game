@@ -141,6 +141,19 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
 #code{flex:1;height:48px;border:0;border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-size:30px;text-align:center;text-transform:uppercase;letter-spacing:.12em;position:static;opacity:1;width:auto;padding:0;cursor:text}
 #join{--c:#12858a;--d:#09494f;min-height:48px}
 @media(min-width:520px){.two,#vols{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}#vols legend{float:left;grid-column:1/-1}}
+.head{display:flex;justify-content:space-between;align-items:flex-start}
+#hist{--c:#7557c9;--d:#443084}
+#dhist{padding-bottom:0}
+#hwho{display:grid;gap:10px;margin-bottom:18px}
+#hwho div{display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+#hwho .rate{display:block;grid-column:1/-1;height:12px;background:#b93a50;border-radius:3px;overflow:hidden}
+#hwho .rate i{display:block;height:100%;background:#1fa7a0}
+#hlist{list-style:none;padding:0;margin:0}
+#hlist li{display:grid;grid-template-columns:58px 1fr auto;gap:0 10px;margin:0;padding:9px 0;border-top:2px solid #474163;line-height:1.15}
+#hlist small{grid-column:2/-1;font-size:18px;color:#c9c3e0}
+.won{color:#5fe3dc}.lost{color:#ff8a9a}.none{color:#c9c3e0}
+.foot{position:sticky;bottom:0;background:var(--slab);padding:12px 0 18px}
+.foot .main{margin:0}
 #dmenu{padding-bottom:0}
 #opts .main{margin:0}
 #go{position:sticky;bottom:0;background:var(--slab);padding:8px 0 22px;z-index:2}
@@ -152,7 +165,7 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
 [hidden]{display:none!important}
 </style>
 <dialog id="dmenu" aria-labelledby="mt1">
-  <h2 id="mt1">Spit</h2>
+  <div class="head"><h2 id="mt1">Spit</h2><button type="button" class="btn" id="hist">History</button></div>
   <form id="opts">
     <fieldset><legend>Play against</legend><div class="opts">
       <label><input type="radio" name="mode" value="bot" checked><span>The bot</span></label>
@@ -190,6 +203,14 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
   <div id="bigcode"></div>
   <button class="main" id="copy">Copy invite link</button>
   <button class="ghost" id="unlobby">Close room</button>
+</dialog>
+<dialog id="dhist" aria-labelledby="hh">
+  <h2 id="hh">History</h2>
+  <p id="hsum"></p>
+  <div id="hwho"></div>
+  <ol id="hlist"></ol>
+  <div class="foot"><button class="main" id="hclose">Close history</button>
+  <button class="ghost" id="hclear">Clear history</button></div>
 </dialog>
 <dialog id="dhelp" aria-labelledby="ht">
   <h2 id="ht">How to play</h2>

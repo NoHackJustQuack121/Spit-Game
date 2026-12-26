@@ -29,7 +29,7 @@ To play over the internet, put it on a host that runs Node. `render.yaml` sets i
 - Clear your piles first and you choose which shared pile to keep. The other player gets the other one.
 - If you have no spit pile left and clear your piles first, you win the game.
 
-The menu has bot speed, setup (1-1-6-1-1 or 1-2-3-4-5), game length, and shuffling between rounds.
+The menu has bot speed, setup (1-1-6-1-1 or 1-2-3-4-5), game length, and shuffling between rounds. History, also in the menu, keeps your wins, losses and game times. It is saved in the browser you play in, not on a server.
 
 ## Files
 

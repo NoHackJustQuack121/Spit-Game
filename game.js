@@ -43,7 +43,7 @@ const edge = n => { // the thickness of a pile, drawn as stacked card edges
 };
 // Picking time: each shared pile stands up as a tower with one edge per card, both at the same
 // scale, with its count on top, so nobody has to count. It grows into the winner's empty side.
-const oneRound = () => (net ? net.length : opt.length) === 'one' && !G.stale;
+const oneRound = () => (net ? net.length : G.length || opt.length) === 'one' && !G.stale;
 const picking = () => G.phase === 'pick' && !oneRound();
 const jog = [0, 1, -1, 0, 2, -1, 1, 0, -2, 1, 0, -1];
 function tower(n, most) {
@@ -86,7 +86,7 @@ function render() {
     el.classList.toggle('go', isGo('shared', i) || (picking() && G.winner === 0));
   }
   $('mt').textContent = Spit.total(G, 0); $('bt').textContent = Spit.total(G, 1);
-  $('rd').textContent = G.round; $('sp').textContent = net ? net.code : opt.speed;
+  $('rd').textContent = G.round; $('sp').textContent = net ? net.code : G.speed || opt.speed;
   $('btl').textContent = net ? 'Opponent' : 'Bot cards'; $('spl').textContent = net ? 'Room' : 'Bot speed';
   $('hint').hidden = !!net;
   const b = $('spitbtn'); b.hidden = !net || G.phase !== 'play';
@@ -135,8 +135,54 @@ setInterval(() => {
   due.forEach(j => j.f());
 }, 30);
 
+// ---- Win and loss record. It is saved in this browser only, so there is no server or account behind it ----
+const LOG = 'spit-history', KEEP = 1000;
+let beganAt = 0, logged = true;
+function readLog() {
+  try { const a = JSON.parse(localStorage.getItem(LOG)); return Array.isArray(a) ? a.filter(x => x && typeof x.who === 'string') : []; } catch { return []; }
+}
+function record() { // call once a whole game is over
+  if (logged) return; logged = true;
+  const g = { who: net ? 'Online player' : (G.speed || opt.speed) + ' bot', result: G.winner === null ? 'none' : G.winner === 0 ? 'won' : 'lost', secs: Math.round((now - beganAt) / 1000), rounds: G.round, at: Date.now() };
+  if (net && net.quit) g.early = net.why;
+  try { localStorage.setItem(LOG, JSON.stringify([...readLog(), g].slice(-KEEP))); } catch {}
+}
+const count = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+function showLog() {
+  const all = readLog(), el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+  const tally = a => [a.filter(g => g.result === 'won').length, a.filter(g => g.result === 'lost').length];
+  const [w, l] = tally(all);
+  $('hsum').textContent = all.length ? `${count(w, 'win')} and ${count(l, 'loss', 'losses')}. Saved in this browser.` : 'No finished games yet. Play one to the end and it shows up here.';
+  const order = ['Easy bot', 'Medium bot', 'Hard bot', 'Online player'];
+  $('hwho').replaceChildren(...order.filter(o => all.some(g => g.who === o)).map(o => {
+    const [a, b] = tally(all.filter(g => g.who === o)), row = el('div'), bar = el('div', undefined, 'rate'), fill = el('i');
+    fill.style.width = (a + b ? a / (a + b) * 100 : 0) + '%'; bar.append(fill);
+    if (!(a + b)) bar.style.background = '#474163';
+    row.append(el('span', o), el('span', `${count(a, 'win')}, ${count(b, 'loss', 'losses')}`), bar);
+    return row;
+  }));
+  $('hlist').replaceChildren(...all.slice(-100).reverse().map(g => {
+    const li = el('li'), s = Math.max(0, +g.secs || 0), d = new Date(g.at);
+    const why = { left: g.result === 'won' ? ', they left' : ', you left', still: ', ran out of time' }[g.early] || '';
+    li.append(el('b', { won: 'Win', lost: 'Loss' }[g.result] || 'Even', { won: 'won', lost: 'lost' }[g.result] || 'none'), el('span', g.who),
+      el('span', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`),
+      el('small', `${count(+g.rounds || 1, 'round')}${why}, ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`));
+    return li;
+  }));
+  $('hclear').hidden = !all.length; $('hclear').textContent = 'Clear history';
+}
+$('hist').onclick = () => { showLog(); $('dhist').showModal(); $('dhist').scrollTop = 0; };
+$('hclose').onclick = () => $('dhist').close();
+$('hclear').onclick = e => { // asks once before erasing
+  if (e.target.textContent === 'Clear history') return e.target.textContent = 'Erase every game? Tap again to confirm';
+  try { localStorage.removeItem(LOG); } catch {}
+  showLog();
+};
+
 function begin() {
   G = Spit.newGame({ layout: opt.layout, shuffle: opt.shuffle });
+  G.speed = opt.speed; G.length = opt.length; // kept with the game, so changing the menu later can't change it
+  beganAt = now; logged = false;
   startRound();
 }
 function startRound() {
@@ -177,7 +223,7 @@ function showSpit(who, from) {
   who.forEach(p => fly(from[p], slot('shared', G.shared.length === 1 ? 0 : p), 220));
 }
 
-const botWait = () => SPEED[opt.speed] * (.7 + Math.random() * .6);
+const botWait = () => SPEED[G.speed || opt.speed] * (.7 + Math.random() * .6);
 function botTurn() {
   if (G.phase !== 'play') return;
   const m = Spit.findMove(G, 1);
@@ -228,6 +274,7 @@ function settle() {
 function showEnd() {
   const won = G.winner === 0, over = G.phase === 'over' || oneRound();
   Sound.play(won ? 'win' : 'lose');
+  if (over) record();
   $('et').textContent = over ? (won ? 'You win' : foe('The bot') + ' wins') : G.stale ? 'Stalemate' : won ? 'Your round' : foe('Bot') + "'s round";
   const cards = n => n === 0 ? 'no cards' : n === 1 ? '1 card' : n + ' cards';
   $('ep').textContent = over
@@ -494,6 +541,7 @@ setInterval(() => { // keep the countdown moving
 }, 100);
 
 function netSettle(ev, a, from, was, rejected) {
+  if (ev && ev.t === 'deal' && G.round === 1) { beganAt = now; logged = false; }
   if (ev && ev.t === 'deal') { $('dend').close(); return startRound(); }
   if (G.phase === 'play') {
     msg = netMsg(rejected);
@@ -527,7 +575,8 @@ function netEnd() {
       : G.winner === 0 ? "Your opponent didn't play for 15 seconds." : "You didn't play for 15 seconds.";
     $('next').textContent = 'Back to menu'; $('next').disabled = false;
     $('next').onclick = () => { $('dend').close(); hangUp(); openMenu(); };
-    for (const d of ['dmenu', 'dhelp']) $(d).close();
+    if (!net.finished) record();
+    for (const d of ['dmenu', 'dhelp', 'dhist']) $(d).close();
     if (!w) { Sound.play(G.winner === 0 ? 'win' : 'lose'); $('dend').showModal(); }
     return;
   }
@@ -560,7 +609,7 @@ try { Object.assign(opt, JSON.parse(localStorage.getItem('spit-options') || '{}'
 // If the page updates while a game is on, carry the game over.
 function boot(d) {
   if (d && d.G) {
-    G = d.G;
+    G = d.G; beganAt = now - (d.ms || 0); logged = !!d.logged;
     for (const k in opt) if (d.opt && typeof d.opt[k] === 'string') opt[k] = d.opt[k]; // a game from an older version may lack some options
     render();
     if (G.phase === 'ready') startRound();
@@ -570,6 +619,6 @@ function boot(d) {
   fromLink();
 }
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ G: net ? null : G, opt }));
+if (hot && hot.snapshot) hot.snapshot(() => ({ G: net ? null : G, opt, ms: now - beganAt, logged }));
 if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
 }
