@@ -25,6 +25,7 @@ To play over the internet, put it on a host that runs Node. `render.yaml` sets i
 - The top of a pile can move into an empty spot.
 - Against the bot, both players flip a card from their spit piles when nobody can move.
 - Online, the game never tells you that you are stuck or have a move. Press Spit when you think you are out. When both players have, new cards flip. If one player has called and the other does nothing for 10 seconds, they flip anyway.
+- Online, a player who leaves or does nothing for 15 seconds loses the match. There is a 5 second warning. A dropped connection has 10 seconds to come back.
 - Clear your piles first and you choose which shared pile to keep. The other player gets the other one.
 - If you have no spit pile left and clear your piles first, you win the game.
 

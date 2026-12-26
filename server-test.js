@@ -49,12 +49,23 @@ const until = async (f, ms, what) => { const t = Date.now(); while (!f()) { if (
       a.send({ t: 'move', id: 1, from: 9, to: { t: 'shared', i: 0 } }); a.send({ t: 'move', id: 2, from: 0, to: { t: 'spit', i: 0 } }); a.send({ t: 'move', id: 3, from: 0, to: { t: 'stock', i: 0 } });
       a.send({ t: 'move', id: 4 }); a.send({ t: 'pick', i: 0 }); a.send({ t: 'next' }); a.send({ t: 'constructor' }); a.send({ t: '__proto__' }); a.send('null'); a.send('[]'); a.send('{bad');
       await sleep(100); assert.equal(JSON.stringify(a.s.G), before); console.log('illegal and garbage messages: ignored');
-      const piles = a.s.G.spit[0].length; a.send({ t: 'spit' }); await until(() => a.s.called[0], 500, 'call');
-      assert.deepEqual(b.s.called, [false, true]); await until(() => a.s.G.spit[0].length < piles, 2000, 'stall'); console.log('one player calls Spit, the other stalls: cards flip anyway');
+    }
+    const play = async () => { const [a, b] = await pair({}, false, false); await until(() => a.s.G.phase === 'play', 2000, 'play'); return [a, b]; };
+    { const [a, b] = await play(), piles = a.s.G.spit[0].length;
+      a.send({ t: 'spit' }); await until(() => a.s.called[0], 500, 'call'); assert.deepEqual(b.s.called, [false, true]);
+      await until(() => a.s.G.spit[0].length < piles, 700, 'stall'); assert(!a.s.quit); console.log('one player calls Spit, the other stalls: cards flip anyway');
+      await until(() => a.s.warn[1] > 0, 500, 'warning'); await until(() => a.s.quit, 500, 'still');
+      assert.equal(a.s.why, 'still'); assert.equal(a.s.G.winner, 0); assert.equal(b.s.G.winner, 1); console.log('that player still does nothing: warned, then loses'); }
+    { const [a] = await play(); await until(() => a.s.quit, 1500, 'both'); assert.equal(a.s.G.winner, null); console.log('nobody plays: match ends with no winner'); }
+    { const [a, b] = await play(); const keep = setInterval(() => a.s.called[0] || a.send({ t: 'spit' }), 20), keepB = setInterval(() => b.s.called[0] || b.s.G.phase !== 'play' || b.ws.readyState !== 1 || b.send({ t: 'spit' }), 20);
+      await sleep(1200); assert(!a.s.quit); clearInterval(keepB); console.log('players who press Spit are never timed out'); clearInterval(keep); }
+    { const [a, b] = await play();
       b.ws.close(); await until(() => a.s.away, 500, 'away'); const back = await new Player(false).open(); back.send({ t: 'back', code: b.seat.code, token: b.seat.token });
-      await until(() => !a.s.away && back.s, 500, 'back'); console.log('dropped player reconnects: match goes on');
-      const thief = await new Player(false).open(); thief.send({ t: 'back', code: b.seat.code, token: 'nope' }); await until(() => thief.last && thief.last.t === 'gone', 500, 'thief');
-      back.ws.close(); await until(() => a.s.quit, 5000, 'forfeit'); assert.equal(a.s.G.winner, 0); console.log('dropped player never returns: the other wins'); }
+      await until(() => !a.s.away && back.s, 400, 'back'); console.log('dropped player reconnects: match goes on');
+      const thief = await new Player(false).open(); thief.send({ t: 'back', code: b.seat.code, token: 'nope' }); await until(() => thief.last && thief.last.t === 'gone', 400, 'thief');
+      back.ws.close(); await until(() => a.s.quit, 1500, 'forfeit'); assert.equal(a.s.G.winner, 0); assert.equal(a.s.why, 'left'); console.log('dropped player never returns: the other wins'); }
+    { const h = await new Player(false).open(); h.send({ t: 'create' }); await until(() => h.seat, 500, 'room'); h.ws.close(); await sleep(900);
+      const back = await new Player(false).open(); back.send({ t: 'back', code: h.seat.code, token: h.seat.token }); await until(() => back.seat && back.seat.waiting, 500, 'lobby'); console.log('host drops while waiting: room is kept'); }
     { const [a, b] = await pair({}, false, false); b.send({ t: 'leave' }); await until(() => a.s.quit, 500, 'leave'); console.log('leaving on purpose: ends right away'); }
     { const big = await new Player(false).open(); big.send('x'.repeat(5000)); await until(() => big.closed, 1000, 'big'); console.log('oversized message: disconnected'); }
     assert(!died); console.log('all passed');

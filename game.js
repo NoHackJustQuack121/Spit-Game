@@ -417,7 +417,7 @@ const netError = t => { $('neterr').textContent = t; $('neterr').hidden = !t; };
 const busy = on => { $('start').disabled = $('join').disabled = on; };
 
 function connect(hello, retry = 0) {
-  if (ws) { ws.onclose = null; send({ t: 'leave' }); ws.close(); ws = null; }
+  if (ws) { ws.onclose = null; if (hello.t !== 'back') send({ t: 'leave' }); ws.close(); ws = null; }
   if (hello.t !== 'back') { busy(true); netError(''); if (net) { net = null; G = null; jobs = []; } }
   let opened = false, sock;
   const failed = () => {
@@ -427,6 +427,7 @@ function connect(hello, retry = 0) {
       msg = 'Connection lost. Reconnecting.'; render();
       return setTimeout(() => net && connect({ t: 'back', code: net.code, token: net.token }, retry + 1), 1500);
     }
+    if ($('dlobby').open && seat && retry < 200) return setTimeout(() => $('dlobby').open && connect({ t: 'back', code: seat.code, token: seat.token }, retry + 1), 1500); // a phone can drop the connection while you text the code
     if (!opened) netError("Can't reach the game server. Online play only works from the link where the server is running.");
     else if ($('dlobby').open) { $('dlobby').close(); openMenu(); netError('The room closed because the connection dropped. Make a new one.'); }
   };
@@ -436,7 +437,8 @@ function connect(hello, retry = 0) {
   sock.onmessage = e => { if (ws === sock) hear(JSON.parse(e.data)); };
 }
 function hangUp() { if (ws) { ws.onclose = null; send({ t: 'leave' }); ws.close(); ws = null; } if (net) { net = null; G = null; } }
-function lost() { hangUp(); jobs = []; msg = ''; $('dend').close(); if (!$('dmenu').open) openMenu(); netError('The match ended because the connection was lost.'); }
+addEventListener('pagehide', () => { if (net) { send({ t: 'leave' }); } }); // closing the page ends the match right away
+function lost() { hangUp(); jobs = []; msg = ''; $('dend').close(); $('dlobby').close(); if (!$('dmenu').open) openMenu(); netError('The match ended because the connection was lost.'); }
 
 let seat = null;
 function hear(m) {
@@ -451,6 +453,7 @@ function hear(m) {
     // If the opponent moved, remember where that card was before the table changes.
     const a = m.ev && m.ev.t === 'move' && m.ev.p === 1 ? rect(slot('bot', m.ev.from)) : null;
     const from = [rect(slot('spit', 0)), rect(slot('botspit', 0))], was = G && !fresh ? G.phase : '';
+    m.warnAt = m.warn.map(ms => ms ? performance.now() + ms : 0);
     net = { ...seat, ...m, id: old.id, pending: old.pending.filter(p => p.id > m.ack) };
     G = m.G; delete net.G;
     if (fresh) { for (const d of ['dmenu', 'dlobby', 'dend']) $(d).close(); }
@@ -473,19 +476,34 @@ function netMove(from, to) {
 function callSpit() { if (net && G.phase === 'play' && !net.flipping && !net.away) { Sound.play('callspit'); send({ t: 'spit' }); } }
 $('spitbtn').onclick = e => { callSpit(); e.currentTarget.blur(); };
 
+const AWAY = 'Your opponent lost connection. The match ends in a few seconds if they stay gone.';
+// What to say during play. No help here: spotting your own moves is the game.
+function netMsg(rejected) {
+  if (net.away) return AWAY;
+  const secs = net.warnAt.map(t => t && !net.pending.length ? Math.max(1, Math.ceil((t - performance.now()) / 1000)) : 0);
+  if (secs[0]) return `Play a card or press Spit. You lose in ${secs[0]}.`;
+  if (rejected) return 'Too slow!';
+  if (net.flipping) return '';
+  if (net.called[1]) return 'Your opponent called Spit.';
+  return secs[1] ? `Your opponent has ${secs[1]} to play or they lose.` : '';
+}
+setInterval(() => { // keep the countdown moving
+  if (!net || !G || G.phase !== 'play' || !net.warnAt.some(Boolean)) return;
+  const m = netMsg(); if (m === msg) return;
+  msg = m; if (msg.startsWith('Play a card')) Sound.play('count'); render();
+}, 100);
+
 function netSettle(ev, a, from, was, rejected) {
   if (ev && ev.t === 'deal') { $('dend').close(); return startRound(); }
   if (G.phase === 'play') {
-    // No help here. Spotting your own moves is the game.
-    msg = net.away ? 'Your opponent lost connection. Waiting for them to come back.' : rejected ? 'Too slow!'
-      : net.flipping ? '' : net.called[1] ? 'Your opponent called Spit.' : '';
+    msg = netMsg(rejected);
     if (ev && ev.t === 'spit') { sel = null; drop(); jobs = []; showSpit(ev.who, from); }
     else render();
     if (ev && ev.t === 'move' && ev.p === 1) showFoe(a, ev.to, ev.cards);
     if (ev && ev.t === 'call' && ev.p === 1 && ev.on) Sound.play('callspit');
     return;
   }
-  if (G.phase === 'ready') { if (net.away) msg = 'Your opponent lost connection. Waiting for them to come back.'; else if (msg.startsWith('Your opponent lost')) msg = 'Get ready'; return render(); }
+  if (G.phase === 'ready') { if (net.away) msg = AWAY; else if (msg.startsWith('Your opponent lost')) msg = 'Get ready'; return render(); }
   if (was !== G.phase) { sel = null; drop(); jobs = []; call(''); }
   if (net.quit) { jobs = []; msg = ''; render(); netEnd(); return; }
   if (picking()) {
@@ -502,11 +520,15 @@ function netSettle(ev, a, from, was, rejected) {
 function netEnd() {
   if (!net) return;
   if (net.quit) {
-    const w = $('dend').open;
-    $('et').textContent = w ? $('et').textContent : 'You win'; $('ep').textContent = 'Your opponent left the match.';
+    const w = $('dend').open, still = net.why === 'still';
+    if (!net.finished) $('et').textContent = G.winner === null ? 'Match over' : G.winner === 0 ? 'You win' : 'You lose';
+    else if (!w) $('et').textContent = 'Match over';
+    $('ep').textContent = !still ? 'Your opponent left the match.' : G.winner === null ? 'Nobody played for 15 seconds.'
+      : G.winner === 0 ? "Your opponent didn't play for 15 seconds." : "You didn't play for 15 seconds.";
     $('next').textContent = 'Back to menu'; $('next').disabled = false;
     $('next').onclick = () => { $('dend').close(); hangUp(); openMenu(); };
-    if (!w) { Sound.play('win'); $('dend').showModal(); }
+    for (const d of ['dmenu', 'dhelp']) $(d).close();
+    if (!w) { Sound.play(G.winner === 0 ? 'win' : 'lose'); $('dend').showModal(); }
     return;
   }
   showEnd(); readyUI();

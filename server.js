@@ -4,7 +4,7 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { WebSocketServer } = require('ws');
 const Spit = require('./engine.js');
 
-const TIME = { deal: 2700, flip: 700, idle: 10000, pick: 10000, next: 20000, away: 45000 }; // milliseconds
+const TIME = { deal: 2700, flip: 700, idle: 10000, pick: 10000, next: 20000, away: 10000, lobby: 300000, still: 15000, warn: 5000 }; // milliseconds
 if (process.env.SPIT_FAST) for (const k in TIME) TIME[k] = Math.ceil(TIME[k] / 20); // for tests
 
 const BUDGET = process.env.SPIT_FAST ? 1e5 : 60; // messages one player may send per second
@@ -48,7 +48,8 @@ function tell(room, ev, rejected) {
     s.ws.send(JSON.stringify({
       t: 'state', G: view(room.G, seat), ack: s.ack, bad: rejected && rejected.seat === seat ? rejected.id : null,
       ev: ev ? ev(seat) : null, called: [room.called[seat], room.called[1 - seat]], ready: [room.ready[seat], room.ready[1 - seat]],
-      away: !o || !o.ws, done: room.done, quit: room.quit, flipping: room.flipping, length: room.opts.length,
+      away: !o || !o.ws, done: room.done, quit: room.quit, why: room.why, finished: room.finished,
+      warn: [seat, 1 - seat].map(p => warning(room, p)), flipping: room.flipping, length: room.opts.length,
     }));
   });
 }
@@ -59,15 +60,42 @@ function wait(room, ms, f) {
   room.next = f && { ms, f };
   if (f && !gone(room)) room.timer = setTimeout(() => { room.next = null; f(); }, ms);
 }
+// Players must keep playing. Anyone who does nothing for 15 seconds loses the match, with a warning 5 seconds before.
+// A player who has called Spit is waiting for the other one, so their clock doesn't run.
+const running = room => room.G && room.G.phase === 'play' && !room.flipping && !room.done && !gone(room);
+const warning = (room, p) => { // milliseconds left once a player is being warned, otherwise 0
+  const left = running(room) && !room.called[p] ? TIME.still - (Date.now() - room.last[p]) : TIME.still;
+  return left <= TIME.warn ? Math.max(1, left) : 0;
+};
+setInterval(() => rooms.forEach(room => {
+  if (!running(room)) return;
+  const t = Date.now();
+  room.called.forEach((c, p) => { if (c) room.last[p] = t; });
+  const out = [0, 1].filter(p => t - room.last[p] >= TIME.still);
+  if (out.length) return finish(room, out.length === 2 ? null : 1 - out[0], 'still');
+  const w = [0, 1].map(p => warning(room, p) > 0);
+  if (w.some((x, p) => x && !room.warned[p])) { room.warned = w; tell(room); }
+  room.warned = w;
+}), TIME.still / 60);
+// End the whole match early.
+function finish(room, winner, why) {
+  room.finished = room.done; // true if the match was already over and they just skipped the rematch
+  if (!room.done) { room.G.phase = 'over'; room.G.winner = winner; }
+  Object.assign(room, { done: true, quit: true, why, next: null });
+  clearTimeout(room.timer); clearTimeout(room.awayTimer);
+  tell(room); rooms.delete(room.code);
+}
 const gone = room => room.seats.some(s => !s || !s.ws);
 
 function start(room, fresh) {
   if (fresh) room.G = Spit.newGame(room.opts); else Spit.deal(room.G);
-  Object.assign(room, { called: [false, false], ready: [false, false], done: false, quit: false, flipping: false });
+  Object.assign(room, { called: [false, false], ready: [false, false], done: false, quit: false, flipping: false, warned: [false, false] });
   wait(room, TIME.deal, () => flip(room));
   tell(room, () => ({ t: 'deal' }));
 }
 function flip(room) {
+  const t = Date.now(), first = room.G.phase === 'ready';
+  room.last = [0, 1].map(p => first || room.called[p] ? t : room.last[p]); // a player who isn't there gets no extra time
   const who = Spit.spit(room.G);
   room.called = [false, false]; room.flipping = false;
   if (room.G.phase === 'play') { wait(room, 0, null); tell(room, seat => ({ t: 'spit', who: who.map(p => p === seat ? 0 : 1) })); }
@@ -91,18 +119,19 @@ const DO = {
     s.ack = m.id;
     const ok = !gone(room) && !room.flipping && int(m.from, 4) && m.to && (m.to.t === 'shared' ? int(m.to.i, G.shared.length - 1) : m.to.t === 'stock' && int(m.to.i, 4));
     const to = ok && { t: m.to.t, i: m.to.t === 'shared' ? flipPile(G, seat, m.to.i) : m.to.i };
+    if (ok && G.phase === 'play' && Spit.top(G.stock[seat][m.from])) room.last[seat] = Date.now(); // losing a race still counts as playing
     if (!ok || !Spit.legal(G, seat, m.from, to)) return tell(room, null, { seat, id: m.id });
     const src = G.stock[seat][m.from], cards = src.slice(-Spit.run(src)).map(c => ({ r: c.r, s: c.s, up: true }));
     Spit.move(G, seat, m.from, to);
     const ev = to_ => ({ t: 'move', p: to_ === seat ? 0 : 1, from: m.from, to: { t: to.t, i: to.t === 'shared' ? flipPile(G, to_, to.i) : to.i }, cards });
     if (G.phase !== 'play') return ended(room, ev);
     room.called[seat] = false; // playing a card takes back your Spit call
-    idle(room);
+    if (to.t === 'shared' || !room.called[1 - seat]) idle(room); // shuffling your own piles doesn't hold up a Spit call
     tell(room, ev);
   },
   spit(room, seat) {
     if (room.G.phase !== 'play' || room.flipping || gone(room)) return;
-    room.called[seat] = !room.called[seat];
+    room.called[seat] = !room.called[seat]; room.last[seat] = Date.now();
     if (room.called[0] && room.called[1]) { room.flipping = true; wait(room, TIME.flip, () => flip(room)); }
     else idle(room);
     tell(room, to => ({ t: 'call', p: to === seat ? 0 : 1, on: room.called[seat] }));
@@ -125,14 +154,10 @@ function leave(room, seat, forGood) {
   s.ws = null; clearTimeout(room.timer); clearTimeout(room.awayTimer);
   if (!room.G || room.seats.every(x => !x || !x.ws)) { // nobody left, or the match never began
     const end = () => { clearTimeout(room.timer); rooms.delete(room.code); };
-    if (!room.G && forGood) end(); else room.awayTimer = setTimeout(end, TIME.away);
+    if (!room.G && forGood) end(); else room.awayTimer = setTimeout(end, room.G ? TIME.away : TIME.lobby); // time to text a friend the code
     return;
   }
-  const forfeit = () => {
-    if (!room.done) { room.G.phase = 'over'; room.G.winner = 1 - seat; }
-    room.done = room.quit = true; room.next = null; clearTimeout(room.timer); tell(room);
-    rooms.delete(room.code);
-  };
+  const forfeit = () => finish(room, 1 - seat, 'left');
   if (forGood || room.done) forfeit(); else { room.awayTimer = setTimeout(forfeit, TIME.away); tell(room); }
 }
 
@@ -164,7 +189,7 @@ wss.on('connection', ws => {
       if (i < 0) return say({ t: 'gone' });
       if (r.seats[i].ws) r.seats[i].ws.close();
       r.seats[i].ws = ws; sit(r, i, m.token);
-      if (r.G) { if (!gone(r)) { clearTimeout(r.awayTimer); if (r.next) wait(r, r.next.ms, r.next.f); } tell(r); } else clearTimeout(r.awayTimer);
+      if (r.G) { if (!gone(r)) { clearTimeout(r.awayTimer); r.last = [Date.now(), Date.now()]; if (r.next) wait(r, r.next.ms, r.next.f); } tell(r); } else clearTimeout(r.awayTimer);
     } else if (m.t === 'leave' && room) { const r = room; room = null; if (r.seats[seat].ws === ws) leave(r, seat, true); }
     else if (room && room.G && !room.quit && Object.hasOwn(DO, m.t)) DO[m.t](room, seat, m);
   });
