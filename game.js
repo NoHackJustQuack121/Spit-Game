@@ -15,12 +15,10 @@ const COURT = { // sword, mirror, crown
   11: px('........### .......###. ......###.. .....###... #...###.... ##.###..... .####...... ..###...... .##.##..... ##...#..... #..........'),
   12: px('...#####... ..#.....#.. .#..##...#. .#.##....#. .#.#.....#. ..#.....#.. ...#####... .....#..... ....###.... .....#..... ....###....'),
   13: px('.....#..... ....###.... #....#....# ##..###..## ##.#####.## ########### ##.##.##.## ########### ........... ########### ###########') };
-const DROP = px('....#.... ....#.... ...###... ..#####.. .#######. .#######. ###.##### ###..#### .#######. ..#####..');
 const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
 const rank = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[r] || String(r));
 const SPEED = { Easy: 2600, Medium: 1700, Hard: 950 };
 
-let tide = 0; // how far the table has shifted, from -1 to 1
 let G = null, opt = { speed: 'Easy', layout: '1-1-6-1-1', length: 'full', shuffle: '', mode: 'bot' };
 let net = null; // the online match, or null against the bot
 let sel = null, drag = null, hinted = null, msg = '';
@@ -33,7 +31,7 @@ const slot = (t, i) => document.querySelector(`.slot[data-t=${t}][data-i="${i}"]
 
 const face = (c, k = 0) => c.up
   ? `<div class="card grp${c.s % 2 ? ' hot' : ''}" style="--k:${k};--dl:-${c.r * .7}s"><div class="f"><b>${rank(c.r)}</b>${COURT[c.r] ? PIPS[c.s]('pip') + COURT[c.r]() : PIPS[c.s]()}</div></div>`
-  : `<div class="card back"><div class="f">${DROP()}</div></div>`;
+  : `<div class="card back"><div class="f">${Table.back}</div></div>`;
 // Matching cards are fanned out so you can see how many will be played.
 const fan = (pile, dir) => { const n = Spit.run(pile), g = pile.slice(-n); return g.map((c, j) => face(c, dir > 0 ? j : j - n + 1)).join(''); };
 const edge = n => { // the thickness of a pile, drawn as stacked card edges
@@ -93,7 +91,8 @@ function render() {
   if (net) { b.classList.toggle('on', net.called[0]); b.textContent = net.called[0] ? 'Called. Tap to undo' : 'Spit'; }
   Sound.heat(G.phase === 'play' && Math.min(Spit.left(G, 0), Spit.left(G, 1)) <= 4);
   if ($('say')._m !== msg) { $('say')._m = msg; $('say').innerHTML = msg ? '<span></span>' : ''; if (msg) $('say').firstChild.textContent = msg; }
-  tide = (Spit.total(G, 1) - Spit.total(G, 0)) / 52;
+  const row = $('botrow').getBoundingClientRect(), bar = $('menu').getBoundingClientRect();
+  Table.lean((Spit.total(G, 1) - Spit.total(G, 0)) / 52, 1 - (row.top + bar.bottom) / 2 / innerHeight);
 }
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -181,6 +180,7 @@ $('hclear').onclick = e => { // asks once before erasing
 
 function begin() {
   G = Spit.newGame({ layout: opt.layout, shuffle: opt.shuffle });
+  Table.set(G.table = Table.draw(opt.speed));
   G.speed = opt.speed; G.length = opt.length; // kept with the game, so changing the menu later can't change it
   beganAt = now; logged = false;
   startRound();
@@ -188,7 +188,7 @@ function begin() {
 function startRound() {
   jobs = []; stuck = false; sel = null; drop(); hinted = null;
   msg = G.low === 0 ? 'No spit pile. Clear your cards first and you win the game.'
-    : G.low === 1 ? `${foe('The bot')} has no spit pile. Clear your cards first or you lose the game.` : 'Get ready';
+    : G.low === 1 ? `${foe('The bot')} has no spit pile. Clear your cards first or you lose the game.` : Table.name + '. Get ready.';
   render();
   dealOut();
   const beat = (ms, t) => later(ms, () => { call(t); Sound.play('count', t === '1'); });
@@ -284,45 +284,6 @@ function showEnd() {
   $('next').disabled = false;
   $('next').onclick = () => { if (net) return ready(); $('dend').close(); if (over) begin(); else { Spit.deal(G); startRound(); } };
   if (!$('dend').open) $('dend').showModal();
-}
-
-// ---- The painted table: slow swirls drawn at low resolution, plum for the bot and teal for you ----
-{
-  const cv = $('paint'), gl = cv.getContext('webgl', { antialias: false });
-  if (gl) {
-    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const pr = gl.createProgram();
-    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision highp float;uniform vec2 r;uniform float t,e;
-      vec3 mix3(float k,vec3 a,vec3 b,vec3 c){return k<.34?a:k<.72?b:c;}
-      void main(){vec2 u=gl_FragCoord.xy/r;vec2 q=(u-.5)*vec2(r.x/r.y,1.)*4.2;
-        for(int i=1;i<6;i++){float f=float(i);q.x+=.55*sin(q.y*1.25+t*.22+f*1.9);q.y+=.5*cos(q.x*1.15-t*.17+f*2.3);}
-        float v=.5+.5*sin(q.x*1.6+q.y*1.2);float d=u.y-e+.045*sin(q.x*1.7)+.02*sin(q.y*3.);
-        vec3 bot=mix3(v,vec3(.35,.09,.26),vec3(.46,.12,.32),vec3(.60,.17,.37));
-        vec3 you=mix3(v,vec3(.03,.24,.30),vec3(.05,.33,.38),vec3(.07,.44,.46));
-        vec3 c=d>0.?bot:you;if(abs(d)<.012)c=vec3(.98,.62,.28);
-        gl_FragColor=vec4(c,1.);}`));
-    gl.linkProgram(pr);
-    if (gl.getProgramParameter(pr, gl.LINK_STATUS)) {
-      gl.useProgram(pr);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr); gl.useProgram(pr);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      const U = n => gl.getUniformLocation(pr, n), ur = U('r'), ut = U('t'), ue = U('e');
-      let edgeAt = .5, prev = 0;
-      const paint = ms => {
-        if (ms - prev < 40) return; prev = ms;
-        const w = Math.ceil(innerWidth / 4), h = Math.ceil(innerHeight / 4);
-        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
-        edgeAt += (.5 + tide * .3 - edgeAt) * .04; // your colour climbs as you get ahead
-        gl.uniform2f(ur, w, h); gl.uniform1f(ut, calm.matches ? 3 : ms / 1000); gl.uniform1f(ue, edgeAt);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      };
-      const loop = ms => { paint(ms); requestAnimationFrame(loop); };
-      requestAnimationFrame(loop);
-    } else cv.remove();
-  } else cv.remove();
 }
 
 // ---- Your moves ----
@@ -504,6 +465,7 @@ function hear(m) {
     net = { ...seat, ...m, id: old.id, pending: old.pending.filter(p => p.id > m.ack) };
     G = m.G; delete net.G;
     if (fresh) { for (const d of ['dmenu', 'dlobby', 'dend']) $(d).close(); }
+    if (net.table !== undefined) Table.set(Table.POOL[net.table % Table.POOL.length]); // both players sit at the same table
     net.pending.forEach(guess);
     if (m.bad !== null) { sel = null; drop(); no($('merow')); }
     netSettle(m.ev, a, from, was, m.bad !== null);
@@ -551,7 +513,7 @@ function netSettle(ev, a, from, was, rejected) {
     if (ev && ev.t === 'call' && ev.p === 1 && ev.on) Sound.play('callspit');
     return;
   }
-  if (G.phase === 'ready') { if (net.away) msg = AWAY; else if (msg.startsWith('Your opponent lost')) msg = 'Get ready'; return render(); }
+  if (G.phase === 'ready') { if (net.away) msg = AWAY; else if (msg.startsWith('Your opponent lost')) msg = Table.name + '. Get ready.'; return render(); }
   if (was !== G.phase) { sel = null; drop(); jobs = []; call(''); }
   if (net.quit) { jobs = []; msg = ''; render(); netEnd(); return; }
   if (picking()) {
@@ -609,7 +571,7 @@ try { Object.assign(opt, JSON.parse(localStorage.getItem('spit-options') || '{}'
 // If the page updates while a game is on, carry the game over.
 function boot(d) {
   if (d && d.G) {
-    G = d.G; beganAt = now - (d.ms || 0); logged = !!d.logged;
+    G = d.G; if (Table.has(G.table)) Table.set(G.table); beganAt = now - (d.ms || 0); logged = !!d.logged;
     for (const k in opt) if (d.opt && typeof d.opt[k] === 'string') opt[k] = d.opt[k]; // a game from an older version may lack some options
     render();
     if (G.phase === 'ready') startRound();

@@ -35,6 +35,7 @@ The menu has bot speed, setup (1-1-6-1-1 or 1-2-3-4-5), game length, and shuffli
 
 - `index.html`: the page and its styles
 - `game.js`: the table, controls, bot and online play
+- `tables.js`: the animated tables, their colors, card backs and music moods. A random one is drawn each game, and the Furnace is only for the Hard bot
 - `sounds.js`: sound effects and music, all made in code, with no audio files
 - `engine.js`: the rules, used by both the page and the server
 - `server.js`: the online game server. It holds the real cards, so players can't see hidden ones or make illegal moves

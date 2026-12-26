@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Spit</title>
-<meta name="claude:search" content="A playable game of Spit, the fast two-player card game also known as Speed or Slam, in a retro pixel arcade style. You race a bot to clear five stock piles onto two shared piles, by dragging, tapping or using the keyboard. Matching cards stack up and play together. The swirling plum and teal table shifts toward whoever is losing. Bot speed, setup, game length and shuffling can be changed.">
+<meta name="claude:search" content="A playable game of Spit, the fast two-player card game also known as Speed or Slam, in a retro pixel arcade style. You race a bot to clear five stock piles onto two shared piles, by dragging, tapping or using the keyboard. Matching cards stack up and play together. Each game picks a random animated table, such as a sunset bay, a neon city in the rain or a moon base, and the Hard bot has a lava cave of its own. Bot speed, setup, game length and shuffling can be changed.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jersey+10&display=swap">
 <style>
@@ -47,8 +47,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .f b{position:absolute;left:9%;top:-3%;font-weight:700;font-size:calc(var(--w)*.74);line-height:1;letter-spacing:-.02em}
 .f svg{position:absolute;right:9%;bottom:12%;width:54%;fill:currentColor;shape-rendering:crispEdges}
 .f svg.pip{width:22%;top:9%;bottom:auto;right:10%}
-.back .f{background:#ef7f3b;color:#ffd9a0}
-.back .f::before{content:"";position:absolute;inset:calc(var(--p)*2.5);background:repeating-conic-gradient(#c9502a 0 25%,#b0401f 0 50%) 0 0/calc(var(--p)*4) calc(var(--p)*4)}
+.back .f{background:var(--b1);color:var(--b4)}
+.back .f::before{content:"";position:absolute;inset:calc(var(--p)*2.5);background:repeating-conic-gradient(var(--b2) 0 25%,var(--b3) 0 50%) 0 0/calc(var(--p)*4) calc(var(--p)*4)}
 .back .f svg{width:46%;left:27%;right:auto;top:29%;bottom:auto}
 .edge{position:absolute;inset:0 var(--p);pointer-events:none}
 @media(hover:hover){.me .slot:hover .stk{translate:0 -5px}}
@@ -87,7 +87,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .side div{background:var(--night);border-radius:6px;padding:7px 12px 9px;box-shadow:0 5px 0 #0a081659;min-width:112px}
 #ls{left:0}#rs{right:0;text-align:right}
 .side big{display:block;font-weight:700;font-size:38px;line-height:1}
-#bt{color:#ff86bd}#mt{color:#5fe3dc}#sp,#rd{color:var(--sun)}
+#bt{color:var(--foe)}#mt{color:var(--mine)}#sp,#rd{color:var(--sun)}
 #say{min-height:30px;text-align:center;font-weight:700;font-size:25px;line-height:26px;margin-top:calc(var(--w)*.2)}
 #say:not(:empty)::before,#say:not(:empty)::after{content:none}
 #say span{display:inline-block;background:var(--night);border-radius:6px;padding:4px 14px 6px}
@@ -97,7 +97,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .pop.p3{font-size:88px;color:#ff9d3c}.pop.p4{font-size:120px;color:#ff5a6e}
 .quake{animation:quake .4s}
 @keyframes quake{15%{transform:translate(-11px,8px) rotate(-.6deg)}35%{transform:translate(10px,-8px) rotate(.6deg)}55%{transform:translate(-7px,5px)}75%{transform:translate(5px,-3px)}}
-#keys{margin:auto 0 6px;text-align:center;font-size:20px;text-shadow:0 2px 0 var(--night)}
+#keys{margin:auto 0 6px;text-align:center;font-size:20px;align-self:center;background:#1d1a2bd9;border-radius:6px;padding:1px 12px 4px}
 @media(max-width:700px),(max-height:680px){#keys{display:none}}
 @media(max-width:800px),(max-height:680px){.side{font-size:17px;line-height:1;gap:7px}.side div{min-width:0;padding:4px 9px 5px}.side big{font-size:26px}}
 @media(max-width:560px){.side{font-size:14px;gap:5px}.side div{padding:2px 7px 3px}.side big{font-size:19px}.bar{gap:6px}.btn{padding:0 11px}}
@@ -233,6 +233,7 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
 
 <script src="engine.js"></script>
 <script src="sounds.js"></script>
+<script src="tables.js"></script>
 <script src="game.js"></script>
 </body>
 </html>

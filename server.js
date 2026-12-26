@@ -9,7 +9,7 @@ if (process.env.SPIT_FAST) for (const k in TIME) TIME[k] = Math.ceil(TIME[k] / 2
 
 const BUDGET = process.env.SPIT_FAST ? 1e5 : 60; // messages one player may send per second
 
-const FILES = { '/': 'index.html', '/index.html': 'index.html', '/engine.js': 'engine.js', '/sounds.js': 'sounds.js', '/game.js': 'game.js' };
+const FILES = { '/': 'index.html', '/index.html': 'index.html', '/engine.js': 'engine.js', '/sounds.js': 'sounds.js', '/tables.js': 'tables.js', '/game.js': 'game.js' };
 const server = http.createServer((req, res) => {
   const file = FILES[req.url.split('?')[0]];
   if (!file) { res.writeHead(404); return res.end('Not found'); }
@@ -49,7 +49,7 @@ function tell(room, ev, rejected) {
       t: 'state', G: view(room.G, seat), ack: s.ack, bad: rejected && rejected.seat === seat ? rejected.id : null,
       ev: ev ? ev(seat) : null, called: [room.called[seat], room.called[1 - seat]], ready: [room.ready[seat], room.ready[1 - seat]],
       away: !o || !o.ws, done: room.done, quit: room.quit, why: room.why, finished: room.finished,
-      warn: [seat, 1 - seat].map(p => warning(room, p)), flipping: room.flipping, length: room.opts.length,
+      warn: [seat, 1 - seat].map(p => warning(room, p)), flipping: room.flipping, length: room.opts.length, table: room.table,
     }));
   });
 }
@@ -88,7 +88,10 @@ function finish(room, winner, why) {
 const gone = room => room.seats.some(s => !s || !s.ws);
 
 function start(room, fresh) {
-  if (fresh) room.G = Spit.newGame(room.opts); else Spit.deal(room.G);
+  if (fresh) { // a new table each game, never the same twice in a row
+    room.table = room.table === undefined ? crypto.randomInt(6e6) : room.table + 1 + crypto.randomInt(5);
+    room.G = Spit.newGame(room.opts);
+  } else Spit.deal(room.G);
   Object.assign(room, { called: [false, false], ready: [false, false], done: false, quit: false, flipping: false, warned: [false, false] });
   wait(room, TIME.deal, () => flip(room));
   tell(room, () => ({ t: 'deal' }));

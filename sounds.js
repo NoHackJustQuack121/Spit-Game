@@ -83,12 +83,20 @@ const makeKit = ctx => {
   const wob = ctx.createOscillator(), wobAmt = ctx.createGain(); // tape wobble on the chords
   wob.frequency.value = .55; wobAmt.gain.value = 9; wob.connect(wobAmt); wob.start();
   const pad = ctx.createBiquadFilter(); pad.type = 'lowpass'; pad.frequency.value = 850; pad.Q.value = 1.5; pad.connect(mus);
-  const echo = ctx.createDelay(1), back = ctx.createGain(); echo.delayTime.value = 60 / 86 * .75; back.gain.value = .36;
+  const echo = ctx.createDelay(1), back = ctx.createGain(); echo.delayTime.value = .52; back.gain.value = .36;
   echo.connect(back); back.connect(echo); echo.connect(mus);
-  const STEP = 60 / 86 / 4;
+  // Each table sets a mood: speed, key, lead sound and melody.
+  let mood = { bpm: 86, shift: 0, lead: 'square', tune: 0 }, STEP = 60 / 86 / 4;
+  function setMood(x) { mood = x; STEP = 60 / x.bpm / 4; echo.delayTime.value = STEP * 3; }
   const CHORDS = [[38, 53, 57, 60, 64], [38, 53, 57, 60, 64], [43, 53, 58, 62, 69], [45, 55, 58, 61, 64], [38, 53, 57, 60, 64], [34, 53, 57, 62, 65], [40, 55, 58, 62, 64], [45, 55, 58, 61, 67]];
-  const TUNE = [{ 0: 69, 3: 72, 6: 76, 11: 74 }, { 2: 69, 8: 65, 10: 67 }, { 0: 70, 5: 74, 8: 77, 14: 76 }, { 4: 73, 7: 70, 12: 69 }, { 0: 69, 3: 72, 6: 77, 10: 76, 13: 72 }, { 4: 74, 11: 69 }, { 0: 67, 3: 70, 6: 74, 12: 70 }, { 2: 73, 6: 69, 10: 64 }];
+  const TUNES = [[{ 0: 69, 3: 72, 6: 76, 11: 74 }, { 2: 69, 8: 65, 10: 67 }, { 0: 70, 5: 74, 8: 77, 14: 76 }, { 4: 73, 7: 70, 12: 69 }, { 0: 69, 3: 72, 6: 77, 10: 76, 13: 72 }, { 4: 74, 11: 69 }, { 0: 67, 3: 70, 6: 74, 12: 70 }, { 2: 73, 6: 69, 10: 64 }],
+    [{ 0: 76, 8: 72 }, { 0: 69, 12: 72 }, { 0: 74, 8: 70 }, { 0: 73, 6: 76, 12: 69 }, { 0: 77, 8: 76 }, { 0: 74, 10: 77 }, { 0: 70, 8: 74 }, { 0: 73, 8: 69 }],
+    [{ 0: 69, 2: 69, 6: 72, 10: 69, 14: 67 }, { 4: 65, 6: 67, 10: 69 }, { 0: 70, 2: 70, 6: 74, 10: 70, 14: 69 }, { 4: 67, 8: 70, 12: 73 }, { 0: 76, 2: 74, 6: 72, 10: 69 }, { 2: 65, 6: 69, 10: 74 }, { 0: 74, 4: 70, 8: 67, 12: 70 }, { 0: 73, 4: 76, 8: 79, 12: 76 }],
+    [{ 0: 69, 4: 72, 6: 74, 8: 77 }, { 0: 74, 6: 72, 10: 69 }, { 0: 67, 4: 70, 6: 74, 8: 77, 14: 74 }, { 0: 76, 8: 73 }, { 0: 77, 3: 76, 6: 74, 9: 72, 12: 69 }, { 0: 65, 6: 69, 10: 72 }, { 2: 70, 6: 74, 10: 76 }, { 0: 73, 6: 70, 12: 69 }],
+    [{ 0: 62, 3: 62, 6: 65, 8: 62, 11: 68, 14: 67 }, { 0: 62, 3: 62, 6: 60, 10: 61 }, { 0: 67, 3: 67, 6: 70, 8: 67, 11: 73, 14: 72 }, { 0: 69, 4: 70, 8: 73, 12: 76 }, { 0: 74, 3: 74, 6: 77, 8: 74, 11: 68, 14: 67 }, { 0: 65, 6: 62, 10: 61 }, { 0: 64, 3: 67, 6: 70, 9: 74 }, { 0: 73, 2: 70, 4: 69, 6: 67, 8: 64, 10: 61 }]];
   function step(n, t, heat = 0) {
+    const hz = m => 440 * 2 ** ((m + mood.shift - 69) / 12), TUNE = TUNES[mood.tune];
+    if (mood.hard) heat = 1;
     const s = n % 16, bar = Math.floor(n / 16) % 8, pass = Math.floor(n / 128) % 4, c = CHORDS[bar];
     if (s % 2) t += STEP * .22; // swing
     if (s === 0) c.slice(1).forEach((m, i) => [-7, 7].forEach(d => {
@@ -99,25 +107,25 @@ const makeKit = ctx => {
     }));
     const bass = { 0: 0, 6: 0, 10: 12, 13: 7 }[s];
     if (bass !== undefined) tone(t, hz(c[0] + bass), STEP * 2.6, .34, { type: 'triangle', cut: 520, out: mus, attack: .008 });
-    if (s === 0 || s === 7 || s === 10) tone(t, 115, .16, .5, { to: 42, out: mus });
+    if (mood.hard ? s % 4 === 0 || s === 14 : s === 0 || s === 7 || s === 10) tone(t, 115, .16, .5, { to: 42, out: mus });
     if (s === 4 || s === 12) { noise(t, .11, .13, 1900, { q: .7, out: mus }); tone(t, 200, .07, .12, { to: 130, out: mus }); }
     if (s % 4 === 2 || (heat && s % 2 === 0)) noise(t, .035, .06, 8000, { type: 'highpass', out: mus });
     const note = TUNE[bar][s];
-    if (note && pass !== 0) [mus, echo].forEach((out, i) => tone(t, hz(note + (pass === 3 ? 12 : 0)), .3, i ? .05 : .085, { type: 'square', cut: 1700, out }));
+    if (note && pass !== 0) [mus, echo].forEach((out, i) => tone(t, hz(note + (pass === 3 ? 12 : 0)), .3, i ? .05 : .085, { type: mood.lead, cut: mood.lead === 'triangle' ? 3200 : 1700, out }));
     if (heat && s % 2 === 0) tone(t, hz(c[1 + (s / 2) % 4] + 12), .09, .06, { type: 'square', cut: 2200, out: mus });
   }
-  return { kit, step, STEP, fx, mus };
+  return { kit, step, setMood, get STEP() { return STEP; }, fx, mus };
 };
 
 const Sound = (() => {
-  let ctx = null, K = null, timer = 0, n = 0, at = 0, heat = 0;
+  let ctx = null, K = null, timer = 0, n = 0, at = 0, heat = 0, mood = null;
   const vol = { fx: 80, music: 45 };
   try { Object.assign(vol, JSON.parse(localStorage.getItem('spit-volume') || '{}')); } catch {}
   const level = () => { if (K) { K.fx.gain.value = (vol.fx / 100) ** 1.6; K.mus.gain.value = (vol.music / 100) ** 1.6; } };
   function wake() { // browsers only allow sound after a click or key press
     if (!ctx) {
       const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-      ctx = new A(); K = makeKit(ctx); level();
+      ctx = new A(); K = makeKit(ctx); level(); if (mood) K.setMood(mood);
       at = ctx.currentTime + .1;
       timer = setInterval(() => {
         if (ctx.state !== 'running') return;
@@ -133,6 +141,7 @@ const Sound = (() => {
     vol,
     play(name, arg, delay = 0) { if (ctx && ctx.state === 'running' && vol.fx > 0) K.kit[name](ctx.currentTime + delay, arg); },
     set(k, v) { vol[k] = v; level(); try { localStorage.setItem('spit-volume', JSON.stringify(vol)); } catch {} },
+    mood(x) { mood = x; n = 0; if (K) K.setMood(x); }, // a new table starts the music from the top
     heat(on) { heat = on ? 1 : 0; },
   };
 })();
