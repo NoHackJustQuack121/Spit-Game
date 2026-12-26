@@ -57,7 +57,7 @@ const Spit = (() => {
   function legal(G, p, from, to) {
     if (G.phase !== 'play') return false;
     const src = G.stock[p][from], card = src && top(src);
-    if (!card) return false;
+    if (!card || !card.up) return false;
     if (to.t === 'shared') { const pile = G.shared[to.i]; return !!pile && pile.length > 0 && next(card, top(pile)); }
     if (to.i === from || !G.stock[p][to.i]) return false;
     const dst = G.stock[p][to.i];
@@ -71,12 +71,13 @@ const Spit = (() => {
     return out;
   }
 
-  function move(G, p, from, to) {
+  // guessing is for the online page: it moves the cards but leaves ending the round to the server.
+  function move(G, p, from, to, guessing) {
     if (!legal(G, p, from, to)) return false;
     const src = G.stock[p][from];
     (to.t === 'shared' ? G.shared : G.stock[p])[to.i].push(...src.splice(src.length - run(src)));
-    if (src.length) top(src).up = true;
-    if (left(G, p) === 0) finishRound(G, p);
+    if (src.length && top(src).r) top(src).up = true; // online, a hidden card has no rank until the server sends it
+    if (!guessing && left(G, p) === 0) finishRound(G, p);
     return true;
   }
 

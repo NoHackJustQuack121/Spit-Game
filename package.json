@@ -1,0 +1,10 @@
+{
+  "name": "spit-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Spit, a fast two-player card game with a bot mode and online rooms",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js 50" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

@@ -54,8 +54,13 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 @media(hover:hover){.me .slot:hover .stk{translate:0 -5px}}
 .sel .stk,.me .sel:hover .stk{translate:0 -10px}
 .sel .card,.fly .card{filter:drop-shadow(3px 0 0 var(--sun)) drop-shadow(-3px 0 0 var(--sun)) drop-shadow(0 3px 0 var(--sun)) drop-shadow(0 -3px 0 var(--sun))}
-.go::after{content:"";position:absolute;inset:-7px;border:5px solid var(--go);z-index:4;pointer-events:none;animation:beat .45s steps(2) infinite alternate}
-@keyframes beat{to{inset:-10px}}
+.go::after{content:"";position:absolute;inset:-7px -7px calc(-7px - var(--tall,0px));border:5px solid var(--go);z-index:4;pointer-events:none;animation:beat .45s steps(2) infinite alternate}
+@keyframes beat{to{margin:-3px}}
+.tower{position:absolute;left:0;right:0;top:calc(100% - var(--p)*2);pointer-events:auto}
+.tower i{display:block;height:var(--u);margin:0 var(--p);background:#fbf6e6;border-bottom:1px solid #54496e;box-shadow:inset 0 -1px 0 #cfc4a8;animation:slab .12s backwards}
+@keyframes slab{from{opacity:0;translate:0 -8px}}
+.count{position:absolute;z-index:3;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--night);color:var(--sun);font-size:calc(var(--w)*.62);line-height:1;padding:0 .22em .04em;border-radius:6px;pointer-events:none}
+.up{transform:translateY(calc(0px - var(--tall,0px)))}
 .hint .stk{animation:hint .4s 4 alternate}
 @keyframes hint{to{translate:0 -16px}}
 .no{animation:no .25s}
@@ -86,20 +91,27 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #say{min-height:30px;text-align:center;font-weight:700;font-size:25px;line-height:26px;margin-top:calc(var(--w)*.2)}
 #say:not(:empty)::before,#say:not(:empty)::after{content:none}
 #say span{display:inline-block;background:var(--night);border-radius:6px;padding:4px 14px 6px}
+#spitbtn{align-self:center;margin-top:calc(var(--w)*.2);min-width:190px;min-height:56px;font-size:36px;line-height:1;--c:#c98a12;--d:#7d5205;z-index:5;position:relative}
+#spitbtn:not([hidden])+#say{margin-top:0}
+#spitbtn.on{--c:#474163;--d:#2a2540;font-size:25px}
+.pop.p3{font-size:88px;color:#ff9d3c}.pop.p4{font-size:120px;color:#ff5a6e}
+.quake{animation:quake .4s}
+@keyframes quake{15%{transform:translate(-11px,8px) rotate(-.6deg)}35%{transform:translate(10px,-8px) rotate(.6deg)}55%{transform:translate(-7px,5px)}75%{transform:translate(5px,-3px)}}
 #keys{margin:auto 0 6px;text-align:center;font-size:20px;text-shadow:0 2px 0 var(--night)}
 @media(max-width:700px),(max-height:680px){#keys{display:none}}
 @media(max-width:800px),(max-height:680px){.side{font-size:17px;line-height:1;gap:7px}.side div{min-width:0;padding:4px 9px 5px}.side big{font-size:26px}}
 @media(max-width:560px){.side{font-size:14px;gap:5px}.side div{padding:2px 7px 3px}.side big{font-size:19px}.bar{gap:6px}.btn{padding:0 11px}}
 </style>
   <section id="mid" aria-label="Shared piles">
-    <div class="side" id="ls"><div>Bot cards<big id="bt">26</big></div><div>Your cards<big id="mt">26</big></div></div>
+    <div class="side" id="ls"><div><span id="btl">Bot cards</span><big id="bt">26</big></div><div>Your cards<big id="mt">26</big></div></div>
     <button class="slot" data-t="shared" data-i="0"></button>
     <button class="slot" data-t="shared" data-i="1"></button>
-    <div class="side" id="rs"><div>Bot speed<big id="sp">Easy</big></div><div>Round<big id="rd">1</big></div></div>
+    <div class="side" id="rs"><div><span id="spl">Bot speed</span><big id="sp">Easy</big></div><div>Round<big id="rd">1</big></div></div>
     <div id="call" class="big" aria-live="assertive"></div>
   </section>
   <section class="half me" aria-label="You">
     <div class="row" id="merow"></div>
+    <button class="btn" id="spitbtn" hidden>Spit</button>
     <div id="say" role="status"></div>
     <div id="keys">Keyboard: 1 to 5 picks a pile, left and right arrows play it on a shared pile.</div>
   </section>
@@ -126,28 +138,58 @@ legend{font-weight:700;padding:0;margin-bottom:6px}
 .ghost{width:100%;min-height:44px;margin-top:10px;font-weight:700;border-radius:6px}
 .ghost:hover{background:#474163}
 dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
+#code{flex:1;height:48px;border:0;border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-size:30px;text-align:center;text-transform:uppercase;letter-spacing:.12em;position:static;opacity:1;width:auto;padding:0;cursor:text}
+#join{--c:#12858a;--d:#09494f;min-height:48px}
+@media(min-width:520px){.two,#vols{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}#vols legend{float:left;grid-column:1/-1}}
+#dmenu{padding-bottom:0}
+#opts .main{margin:0}
+#go{position:sticky;bottom:0;background:var(--slab);padding:8px 0 22px;z-index:2}
+#go .ghost{margin-top:8px}
+#vols label{display:grid;grid-template-columns:74px 1fr;align-items:center;min-height:36px}
+#vols input{width:100%;height:32px;accent-color:#ffc93d;margin:0}
+#neterr{background:#8f2438;border-radius:6px;padding:8px 12px}
+#bigcode{font-size:104px;line-height:1;text-align:center;letter-spacing:.1em;margin:0 -.1em 18px 0;color:#5fe3dc;-webkit-user-select:text;user-select:text}
 [hidden]{display:none!important}
 </style>
 <dialog id="dmenu" aria-labelledby="mt1">
   <h2 id="mt1">Spit</h2>
-  <p>No turns. Clear your five piles before the bot clears its own.</p>
   <form id="opts">
-    <fieldset><legend>Bot speed</legend><div class="opts">
+    <fieldset><legend>Play against</legend><div class="opts">
+      <label><input type="radio" name="mode" value="bot" checked><span>The bot</span></label>
+      <label><input type="radio" name="mode" value="online"><span>A friend online</span></label></div></fieldset>
+    <fieldset id="joinbox" hidden><legend>Got a room code?</legend><div class="opts">
+      <input id="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
+      <button type="button" class="btn" id="join">Join room</button></div></fieldset>
+    <p id="orhost" hidden>Or make a room and send the code to a friend.</p>
+    <fieldset id="speedbox"><legend>Bot speed</legend><div class="opts">
       <label><input type="radio" name="speed" value="Easy" checked><span>Easy</span></label>
       <label><input type="radio" name="speed" value="Medium"><span>Medium</span></label>
       <label><input type="radio" name="speed" value="Hard"><span>Hard</span></label></div></fieldset>
     <fieldset><legend>Setup</legend><div class="opts">
       <label><input type="radio" name="layout" value="1-1-6-1-1" checked><span>1-1-6-1-1</span></label>
       <label><input type="radio" name="layout" value="1-2-3-4-5"><span>1-2-3-4-5</span></label></div></fieldset>
+    <div class="two">
     <fieldset><legend>Length</legend><div class="opts">
       <label><input type="radio" name="length" value="full" checked><span>Full game</span></label>
       <label><input type="radio" name="length" value="one"><span>One round</span></label></div></fieldset>
     <fieldset><legend>Shuffle between rounds</legend><div class="opts">
       <label><input type="radio" name="shuffle" value="" checked><span>No</span></label>
       <label><input type="radio" name="shuffle" value="1"><span>Yes</span></label></div></fieldset>
+    </div>
+    <fieldset id="vols"><legend>Volume</legend>
+      <label>Effects <input type="range" id="vfx" min="0" max="100" step="5"></label>
+      <label>Music <input type="range" id="vmusic" min="0" max="100" step="5"></label></fieldset>
+    <div id="go"><p id="neterr" role="alert" hidden></p>
     <button class="main" id="start">Start game</button>
+    <button type="button" class="ghost" id="resume" hidden>Back to this game</button></div>
   </form>
-  <button class="ghost" id="resume" hidden>Back to this game</button>
+</dialog>
+<dialog id="dlobby" aria-labelledby="lt">
+  <h2 id="lt">Your room</h2>
+  <p>Tell your friend this code. The game starts when they join.</p>
+  <div id="bigcode"></div>
+  <button class="main" id="copy">Copy invite link</button>
+  <button class="ghost" id="unlobby">Close room</button>
 </dialog>
 <dialog id="dhelp" aria-labelledby="ht">
   <h2 id="ht">How to play</h2>
@@ -155,8 +197,8 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
     <li>Play a card on a shared pile if it is one higher or one lower. Aces go next to both kings and twos.</li>
     <li>Two of your piles show the same rank? Put one on the other to turn over a new card. They now play together in one move.</li>
     <li>A pile is empty? Move the top of another pile into it.</li>
-    <li>If nobody can move, you both flip a card from your spit piles.</li>
-    <li>Clear your five piles and you choose a shared pile to keep. Take the smaller one. The bot gets the other.</li>
+    <li>Against the bot, new cards flip when nobody can move. Online, nobody tells you: press Spit when you think you are out of moves. When both players have pressed it, new cards flip. Playing a card takes your call back.</li>
+    <li>Clear your five piles and both shared piles stand up as towers with their card counts. Tap the smaller one to take it. Your opponent gets the other.</li>
     <li>Get so low that you have no spit pile, then clear your piles first, and you win the game.</li>
   </ul>
   <p>Drag a card, or tap it and then tap a green pile. Tapping the same card twice plays it on the first shared pile it fits.</p>
@@ -168,365 +210,7 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
 </dialog>
 
 <script src="engine.js"></script>
-<script>
-{
-const $ = id => document.getElementById(id);
-// Pixel art, one string per picture, rows split by spaces.
-const px = art => {
-  const rows = art.split(' ');
-  const d = rows.map((r, y) => [...r].map((c, x) => c === '#' ? `M${x} ${y}h1v1h-1z` : '').join('')).join('');
-  return cls => `<svg class="${cls || ''}" viewBox="0 0 ${rows[0].length} ${rows.length}"><path d="${d}"/></svg>`;
-};
-const PIPS = [ // spades, hearts, clubs, diamonds
-  '....#.... ...###... ..#####.. .#######. ######### ######### ###.#.### ....#.... ..#####..',
-  '.##...##. ####.#### ######### ######### ######### .#######. ..#####.. ...###... ....#....',
-  '...###... ..#####.. ..#####.. .#.###.#. ######### ######### .##.#.##. ....#.... ..#####..',
-  '....#.... ...###... ..#####.. .#######. ######### .#######. ..#####.. ...###... ....#....'].map(px);
-const COURT = { // sword, mirror, crown
-  11: px('........### .......###. ......###.. .....###... #...###.... ##.###..... .####...... ..###...... .##.##..... ##...#..... #..........'),
-  12: px('...#####... ..#.....#.. .#..##...#. .#.##....#. .#.#.....#. ..#.....#.. ...#####... .....#..... ....###.... .....#..... ....###....'),
-  13: px('.....#..... ....###.... #....#....# ##..###..## ##.#####.## ########### ##.##.##.## ########### ........... ########### ###########') };
-const DROP = px('....#.... ....#.... ...###... ..#####.. .#######. .#######. ###.##### ###..#### .#######. ..#####..');
-const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
-const rank = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[r] || String(r));
-const SPEED = { Easy: 2600, Medium: 1700, Hard: 950 };
-
-let tide = 0; // how far the table has shifted, from -1 to 1
-let G = null, opt = { speed: 'Easy', layout: '1-1-6-1-1', length: 'full', shuffle: '' };
-let sel = null, drag = null, hinted = null, msg = '';
-
-// Slots stay on the page for the whole game; only what is inside them changes.
-const slotHTML = (t, i) => `<button class="slot" data-t="${t}" data-i="${i}"></button>`;
-$('merow').innerHTML = [0, 1, 2, 3, 4].map(i => slotHTML('stock', i)).join('') + slotHTML('spit', 0);
-$('botrow').innerHTML = '<div class="slot" data-t="botspit" data-i="0"></div>' + [0, 1, 2, 3, 4].map(i => `<div class="slot" data-t="bot" data-i="${i}"></div>`).join('');
-const slot = (t, i) => document.querySelector(`.slot[data-t=${t}][data-i="${i}"]`);
-
-const face = (c, k = 0) => c.up
-  ? `<div class="card grp${c.s % 2 ? ' hot' : ''}" style="--k:${k};--dl:-${c.r * .7}s"><div class="f"><b>${rank(c.r)}</b>${COURT[c.r] ? PIPS[c.s]('pip') + COURT[c.r]() : PIPS[c.s]()}</div></div>`
-  : `<div class="card back"><div class="f">${DROP()}</div></div>`;
-// Matching cards are fanned out so you can see how many will be played.
-const fan = (pile, dir) => { const n = Spit.run(pile), g = pile.slice(-n); return g.map((c, j) => face(c, dir > 0 ? j : j - n + 1)).join(''); };
-const edge = n => { // the thickness of a pile, drawn as stacked card edges
-  const k = Math.min(12, Math.ceil((n - 1) / 1.5)), out = [];
-  for (let i = 1; i <= k; i++) out.push(`0 ${i}px 0 ${i % 2 ? '#8d84a3' : '#fbf6e6'}`);
-  return k > 0 ? `<div class="edge" style="box-shadow:${out}"></div>` : '';
-};
-function fill(el, pile, count, label, dir) {
-  const c = Spit.top(pile);
-  const many = c && dir ? Spit.run(pile) : 1, under = c && pile[pile.length - many - 1];
-  const html = c ? '<div class="stk">' + edge(pile.length) + (many > 1 ? (under ? face({ ...under, up: false }) : '') + fan(pile, dir) : face(c)) + '</div>' + (count ? `<i class="n" style="font-style:normal">${pile.length}</i>` : '') : '';
-  if (el._h !== html) { el.innerHTML = html; el._h = html; el.style.setProperty('--s', dir > 0 ? many - 1 : 0); }
-  el.setAttribute('aria-label', `${label}: ${c ? (c.up ? rank(c.r) + ' of ' + SUITS[c.s] + (many > 1 ? ', ' + many + ' matching cards' : '') : 'face down') : 'empty'}`);
-}
-
-function render() {
-  if (!G) return;
-  const from = drag && drag.moved ? drag.from : sel;
-  const goes = from === null ? [] : Spit.targets(G, 0, from);
-  const isGo = (t, i) => goes.some(g => g.t === t && g.i === i);
-  for (let i = 0; i < 5; i++) {
-    const el = slot('stock', i);
-    fill(el, G.stock[0][i], G.stock[0][i].length > 1, 'Your pile ' + (i + 1), 1);
-    el.classList.toggle('sel', sel === i);
-    el.classList.toggle('go', isGo('stock', i));
-    el.classList.toggle('hint', hinted === i);
-    el.classList.toggle('lifted', !!(drag && drag.moved && drag.from === i));
-    fill(slot('bot', i), G.stock[1][i], G.stock[1][i].length > 1, 'Bot pile ' + (i + 1), -1);
-  }
-  fill(slot('spit', 0), G.spit[0], G.spit[0].length > 0, 'Your spit pile');
-  fill(slot('botspit', 0), G.spit[1], G.spit[1].length > 0, 'Bot spit pile');
-  for (const i of [0, 1]) {
-    const el = slot('shared', i); el.hidden = i >= G.shared.length;
-    fill(el, G.shared[i] || [], false, 'Shared pile ' + (i + 1));
-    el.classList.toggle('go', isGo('shared', i) || (G.phase === 'pick' && G.winner === 0));
-  }
-  $('mt').textContent = Spit.total(G, 0); $('bt').textContent = Spit.total(G, 1);
-  $('rd').textContent = G.round; $('sp').textContent = opt.speed;
-  if ($('say')._m !== msg) { $('say')._m = msg; $('say').innerHTML = msg ? '<span></span>' : ''; if (msg) $('say').firstChild.textContent = msg; }
-  tide = (Spit.total(G, 1) - Spit.total(G, 0)) / 52;
-}
-
-const calm = matchMedia('(prefers-reduced-motion:reduce)');
-function fly(a, el, ms = 170, cards = []) { // slide the new top card in from rectangle a
-  const c = [...el.querySelectorAll('.card')].pop(), n = cards.length; if (!c || !a || calm.matches) return;
-  const b = el.getBoundingClientRect();
-  el.style.zIndex = 5;
-  const steps = [{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px) rotate(${(a.left - b.left) / 14}deg) scale(1.1)` }, { transform: 'scale(1.1)', offset: .8 }, { transform: 'none' }];
-  const time = k => ({ duration: ms, delay: k * 80, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.3,1)' });
-  cards.slice(0, -1).forEach((card, k) => { // matching cards slam down one after another
-    const g = document.createElement('div');
-    g.className = 'fly'; g.innerHTML = face(card); g.style.left = b.left + 'px'; g.style.top = b.top + 'px'; g.style.zIndex = 4 + k;
-    document.body.append(g);
-    g.animate(steps, time(k)); setTimeout(() => g.remove(), n * 80 + ms);
-  });
-  c.animate(steps, time(Math.max(0, n - 1))).onfinish = () => el.style.zIndex = '';
-}
-function combo(el, n) { // a multi-card play gets a number and a bump
-  if (n < 2) return;
-  const r = rect(el), p = document.createElement('div');
-  p.className = 'pop'; p.textContent = n + ' cards!'; p.style.left = Math.max(100, r.left + r.width / 2) + 'px'; p.style.top = r.top + 'px';
-  document.body.append(p); setTimeout(() => p.remove(), 800);
-  const t = $('game'); t.classList.remove('shake'); void t.offsetWidth; t.classList.add('shake');
-}
-const rect = el => el.getBoundingClientRect();
-function call(t) { $('call').innerHTML = t ? `<span>${t}</span>` : ''; }
-
-// Game clock. It stops while a menu is open or the tab is hidden, so the bot never plays behind your back.
-let now = 0, last = performance.now(), jobs = [];
-const paused = () => document.hidden || !!document.querySelector('dialog[open]');
-const later = (ms, f) => jobs.push({ at: now + ms, f });
-setInterval(() => {
-  const t = performance.now(), d = Math.min(100, t - last); last = t;
-  if (paused()) return;
-  now += d;
-  const due = jobs.filter(j => j.at <= now); jobs = jobs.filter(j => j.at > now);
-  due.forEach(j => j.f());
-}, 30);
-
-function begin() {
-  G = Spit.newGame({ layout: opt.layout, shuffle: opt.shuffle });
-  startRound();
-}
-function startRound() {
-  jobs = []; stuck = false; sel = null; drop(); hinted = null;
-  msg = G.low === 0 ? 'No spit pile. Clear your cards first and you win the game.'
-    : G.low === 1 ? 'The bot has no spit pile. Clear your cards first or it wins the game.' : 'Get ready';
-  render();
-  call('3'); later(650, () => call('2')); later(1300, () => call('1')); later(1950, flip);
-}
-function flip() {
-  stuck = false;
-  const from = [rect(slot('spit', 0)), rect(slot('botspit', 0))];
-  const who = Spit.spit(G);
-  sel = null;
-  if (G.phase !== 'play') { call(''); return settle(); }
-  call('Spit!'); later(550, () => call(''));
-  msg = '';
-  render();
-  who.forEach(p => fly(from[p], slot('shared', G.shared.length === 1 ? 0 : p), 220));
-  later(botWait(), botTurn);
-  settle();
-}
-
-const botWait = () => SPEED[opt.speed] * (.7 + Math.random() * .6);
-function botTurn() {
-  if (G.phase !== 'play') return;
-  const m = Spit.findMove(G, 1);
-  if (m) {
-    const a = rect(slot('bot', m.from)), src = G.stock[1][m.from], cards = src.slice(-Spit.run(src));
-    Spit.move(G, 1, m.from, m.to);
-    render();
-    const el = slot(m.to.t === 'shared' ? 'shared' : 'bot', m.to.i);
-    if (m.to.t === 'shared') { fly(a, el, 220, cards); combo(el, cards.length); } else fly(a, el, 220);
-    settle();
-  }
-  if (G.phase === 'play' && !stuck) later(botWait(), botTurn);
-}
-
-let stuck = false;
-// Work out what happens after any change to the table.
-function settle() {
-  const already = stuck; // the flip is already on its way, so moving cards around must not delay it
-  stuck = false;
-  if (G.phase === 'play') {
-    const me = Spit.findMove(G, 0), bot = Spit.findMove(G, 1);
-    if (!me && !bot) {
-      stuck = true;
-      if (already) return render();
-      sel = null; jobs = [];
-      msg = G.spit[0].length || G.spit[1].length ? 'Nobody can move. Flipping new cards.' : 'Nobody can move and the spit piles are empty.';
-      later(1300, flip);
-    } else msg = !me ? 'You have no moves. Waiting for the bot.' : !bot ? 'The bot is stuck. You still have a move.' : '';
-  } else {
-    jobs = []; sel = null; drop();
-    if (G.phase === 'pick') {
-      if (G.winner === 0) msg = (G.stale ? 'Stalemate. You have fewer cards left. ' : 'You cleared your piles. ') + 'Tap the smaller shared pile.';
-      else {
-        msg = G.stale ? 'Stalemate. The bot has fewer cards left, so it picks.' : 'The bot cleared its piles and picks first.';
-        later(1500, () => { Spit.pick(G, 1, G.shared[0].length <= G.shared[1].length ? 0 : 1); settle(); });
-      }
-      if (opt.length === 'one' && !G.stale) { msg = ''; later(700, showEnd); jobs = jobs.slice(-1); }
-    } else { msg = ''; later(500, showEnd); }
-  }
-  render();
-}
-
-function showEnd() {
-  const won = G.winner === 0, over = G.phase === 'over' || (opt.length === 'one' && !G.stale);
-  $('et').textContent = over ? (won ? 'You win' : 'The bot wins') : G.stale ? 'Stalemate' : won ? 'Your round' : "Bot's round";
-  const cards = n => n === 0 ? 'no cards' : n === 1 ? '1 card' : n + ' cards';
-  $('ep').textContent = over
-    ? `${won ? 'You cleared' : 'The bot cleared'} all five piles first in round ${G.round}.`
-    : `You picked up ${cards(G.took[0])} and the bot picked up ${cards(G.took[1])}. You now have ${G.decks[0].length} and the bot has ${G.decks[1].length}.`;
-  $('next').textContent = over ? 'Play again' : 'Next round';
-  $('next').onclick = () => { $('dend').close(); if (over) begin(); else { Spit.deal(G); startRound(); } };
-  $('dend').showModal();
-}
-
-// ---- The painted table: slow swirls drawn at low resolution, plum for the bot and teal for you ----
-{
-  const cv = $('paint'), gl = cv.getContext('webgl', { antialias: false });
-  if (gl) {
-    const sh = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const pr = gl.createProgram();
-    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
-    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, `precision highp float;uniform vec2 r;uniform float t,e;
-      vec3 mix3(float k,vec3 a,vec3 b,vec3 c){return k<.34?a:k<.72?b:c;}
-      void main(){vec2 u=gl_FragCoord.xy/r;vec2 q=(u-.5)*vec2(r.x/r.y,1.)*4.2;
-        for(int i=1;i<6;i++){float f=float(i);q.x+=.55*sin(q.y*1.25+t*.22+f*1.9);q.y+=.5*cos(q.x*1.15-t*.17+f*2.3);}
-        float v=.5+.5*sin(q.x*1.6+q.y*1.2);float d=u.y-e+.045*sin(q.x*1.7)+.02*sin(q.y*3.);
-        vec3 bot=mix3(v,vec3(.35,.09,.26),vec3(.46,.12,.32),vec3(.60,.17,.37));
-        vec3 you=mix3(v,vec3(.03,.24,.30),vec3(.05,.33,.38),vec3(.07,.44,.46));
-        vec3 c=d>0.?bot:you;if(abs(d)<.012)c=vec3(.98,.62,.28);
-        gl_FragColor=vec4(c,1.);}`));
-    gl.linkProgram(pr);
-    if (gl.getProgramParameter(pr, gl.LINK_STATUS)) {
-      gl.useProgram(pr);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.linkProgram(pr); gl.useProgram(pr);
-      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-      const U = n => gl.getUniformLocation(pr, n), ur = U('r'), ut = U('t'), ue = U('e');
-      let edgeAt = .5, prev = 0;
-      const paint = ms => {
-        if (ms - prev < 40) return; prev = ms;
-        const w = Math.ceil(innerWidth / 4), h = Math.ceil(innerHeight / 4);
-        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); }
-        edgeAt += (.5 + tide * .3 - edgeAt) * .04; // your colour climbs as you get ahead
-        gl.uniform2f(ur, w, h); gl.uniform1f(ut, calm.matches ? 3 : ms / 1000); gl.uniform1f(ue, edgeAt);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      };
-      const loop = ms => { paint(ms); requestAnimationFrame(loop); };
-      requestAnimationFrame(loop);
-    } else cv.remove();
-  } else cv.remove();
-}
-
-// ---- Your moves ----
-function play(from, to, a) {
-  a = a || rect(slot('stock', from));
-  const src = G.stock[0][from], cards = src.slice(-Spit.run(src));
-  if (!Spit.move(G, 0, from, to)) return no(slot(to.t, to.i));
-  sel = null; hinted = null;
-  render();
-  const el = slot(to.t, to.i);
-  if (to.t === 'shared') { fly(a, el, 170, cards); combo(el, cards.length); } else fly(a, el);
-  settle();
-  return true;
-}
-function no(el) { el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); return false; }
-function pickPile(i) {
-  if (Spit.pick(G, 0, i)) { settle(); }
-}
-function select(i) { sel = G.stock[0][i].length ? i : null; hinted = null; }
-function twice(i) { // second tap on the same card
-  const t = Spit.targets(G, 0, i).find(t => t.t === 'shared');
-  if (t) play(i, t); else { sel = null; render(); }
-}
-
-const at = (x, y) => { const e = document.elementFromPoint(x, y); return e && e.closest('.slot'); };
-function down(el, again) {
-  const t = el.dataset.t, i = +el.dataset.i;
-  if (t === 'shared' && G.phase === 'pick' && G.winner === 0) { pickPile(i); return null; }
-  if (G.phase !== 'play') return null;
-  if (sel !== null && (t === 'shared' || t === 'stock') && Spit.legal(G, 0, sel, { t, i })) { play(sel, { t, i }); return null; }
-  if (t === 'stock') {
-    const same = sel === i;
-    if (!same) select(i);
-    render();
-    return sel === i ? { from: i, same } : null;
-  }
-  if (t === 'shared' && sel !== null) no(el);
-  return null;
-}
-$('game').addEventListener('pointerdown', e => {
-  const el = e.target.closest('.slot'); if (!el || !G || e.button) return;
-  const d = down(el);
-  if (d) { drag = { ...d, id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }; }
-});
-addEventListener('pointermove', e => {
-  if (!drag || e.pointerId !== drag.id) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!drag.moved) {
-    if (Math.hypot(dx, dy) < 7) return;
-    const src = slot('stock', drag.from), r = rect(src), g = document.createElement('div');
-    g.className = 'fly'; g.innerHTML = fan(G.stock[0][drag.from], 1);
-    g.style.left = r.left + 'px'; g.style.top = r.top + 'px';
-    document.body.append(g);
-    drag.el = g; drag.moved = true; render();
-  }
-  drag.el.style.transform = `translate(${dx}px,${dy}px)`;
-});
-function drop() { if (drag && drag.el) drag.el.remove(); drag = null; }
-addEventListener('pointerup', e => {
-  if (!drag || e.pointerId !== drag.id) return;
-  const d = drag, a = d.el && rect(d.el), r = d.el && rect(d.el);
-  drop();
-  if (!d.moved) { if (d.same) twice(d.from); return; }
-  sel = null;
-  // Use the pointer first, then the middle of the card, so a near miss still lands.
-  const spots = [at(e.clientX, e.clientY), at(r.left + r.width / 2, r.top + r.height / 2)].filter(s => s && /shared|stock/.test(s.dataset.t) && !(s.dataset.t === 'stock' && +s.dataset.i === d.from));
-  const s = spots.find(s => Spit.legal(G, 0, d.from, { t: s.dataset.t, i: +s.dataset.i }));
-  if (s) play(d.from, { t: s.dataset.t, i: +s.dataset.i }, a);
-  else { render(); if (spots[0]) no(spots[0]); else no(slot('stock', d.from)); }
-});
-addEventListener('pointercancel', () => { if (drag) { drop(); sel = null; render(); } });
-// Enter and Space on a focused pile arrive as clicks with no pointer.
-$('game').addEventListener('click', e => {
-  const el = e.target.closest('.slot'); if (!el || !G || e.detail) return;
-  const d = down(el); if (d && d.same) twice(d.from);
-});
-addEventListener('keydown', e => {
-  if (!G || paused() || e.repeat || e.ctrlKey || e.metaKey) return;
-  if (/^[1-5]$/.test(e.key)) { const d = down(slot('stock', e.key - 1)); if (d && d.same) twice(d.from); }
-  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    e.preventDefault();
-    const i = e.key === 'ArrowLeft' ? 0 : G.shared.length - 1;
-    if (G.phase === 'pick' && G.winner === 0) pickPile(i);
-    else if (sel !== null) play(sel, { t: 'shared', i });
-  } else if (e.key === 'Escape') { sel = null; render(); }
-});
-
-$('hint').onclick = () => {
-  if (!G) return;
-  const m = Spit.findMove(G, 0);
-  if (!m) return;
-  sel = m.from; hinted = m.from; render();
-  later(1600, () => { hinted = null; render(); });
-};
-$('help').onclick = () => $('dhelp').showModal();
-$('closehelp').onclick = () => $('dhelp').close();
-const form = $('opts');
-function openMenu() {
-  for (const k in opt) form.elements[k].value = opt[k];
-  $('resume').hidden = !G; $('start').textContent = G ? 'Start new game' : 'Start game';
-  $('dmenu').showModal();
-}
-$('menu').onclick = openMenu;
-$('resume').onclick = () => $('dmenu').close();
-$('dmenu').addEventListener('cancel', e => { if (!G) e.preventDefault(); });
-$('dend').addEventListener('cancel', e => e.preventDefault());
-form.onsubmit = e => {
-  e.preventDefault();
-  for (const k in opt) opt[k] = form.elements[k].value;
-  try { localStorage.setItem('spit-options', JSON.stringify(opt)); } catch {}
-  $('dmenu').close(); begin();
-};
-try { Object.assign(opt, JSON.parse(localStorage.getItem('spit-options') || '{}')); } catch {}
-
-// If the page updates while a game is on, carry the game over.
-function boot(d) {
-  if (d && d.G) {
-    G = d.G; opt = d.opt; render();
-    if (G.phase === 'ready') startRound();
-    else { settle(); if (G.phase === 'play' && !stuck) later(1500, botTurn); }
-    openMenu();
-  } else openMenu();
-}
-const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ G, opt }));
-if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
-}
-</script>
+<script src="sounds.js"></script>
+<script src="game.js"></script>
 </body>
 </html>

@@ -1,20 +1,30 @@
 # Spit
 
-A fast two-player card game against a bot, in a pixel arcade style. There are no turns: clear your five piles before the bot clears its own.
+A fast two-player card game in a pixel arcade style. Play the bot, or a friend online with a room code. There are no turns: clear your five piles before the other player does.
 
 ## Play
 
-Open `index.html` in a browser. There is nothing to install.
+**Against the bot:** open `index.html` in a browser. There is nothing to install.
+
+**Online:** run the game server (needs [Node.js](https://nodejs.org) 18 or newer), then open http://localhost:3000.
+
+```
+npm install
+npm start
+```
+
+To play over the internet, put it on a host that runs Node. `render.yaml` sets it up for Render: make a new Blueprint there and choose this repo. If the page is hosted somewhere else, such as GitHub Pages, put the server's address in `SERVER` in `game.js`.
 
 - Drag a card onto a pile, or click it and then click a pile that turns green.
-- Keyboard: `1` to `5` picks a pile, left and right arrows play it on a shared pile.
+- Keyboard: `1` to `5` picks a pile, left and right arrows play it on a shared pile, space calls Spit online.
 
 ## Rules
 
 - A card goes on a shared pile if it is one higher or one lower. Aces go next to both kings and twos.
 - Matching cards can be stacked on each other. A stacked set always moves and plays together.
 - The top of a pile can move into an empty spot.
-- When nobody can move, both players flip a card from their spit piles.
+- Against the bot, both players flip a card from their spit piles when nobody can move.
+- Online, the game never tells you that you are stuck or have a move. Press Spit when you think you are out. When both players have, new cards flip. If one player has called and the other does nothing for 10 seconds, they flip anyway.
 - Clear your piles first and you choose which shared pile to keep. The other player gets the other one.
 - If you have no spit pile left and clear your piles first, you win the game.
 
@@ -22,20 +32,16 @@ The menu has bot speed, setup (1-1-6-1-1 or 1-2-3-4-5), game length, and shuffli
 
 ## Files
 
-- `index.html`: the table, controls, bot timing and art
-- `engine.js`: the rules, with no drawing code, so a server can reuse it for online multiplayer
-- `test.js`: rule checks and simulated full games
+- `index.html`: the page and its styles
+- `game.js`: the table, controls, bot and online play
+- `sounds.js`: sound effects and music, all made in code, with no audio files
+- `engine.js`: the rules, used by both the page and the server
+- `server.js`: the online game server. It holds the real cards, so players can't see hidden ones or make illegal moves
+- `test.js`, `server-test.js`: rule checks and full matches played automatically
 
 ## Test
 
-Needs [Node.js](https://nodejs.org).
-
 ```
 node test.js 100
+node server-test.js
 ```
-
-The number is how many games to simulate for each combination of settings.
-
-## Next
-
-- Online two-player games
