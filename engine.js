@@ -3,6 +3,9 @@
 const Spit = (() => {
   const LAYOUTS = { '1-1-6-1-1': [1, 1, 6, 1, 1], '1-2-3-4-5': [1, 2, 3, 4, 5] };
 
+  // Power cards. A Triple earns one and Quads earn two, up to HAND at a time. They carry over between rounds.
+  const POWERS = ['freeze', 'wild', 'shove', 'fresh'], HAND = 3, FREEZE = 2500; // the page and the server time the freeze
+
   function shuffle(a, rnd = Math.random) {
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
@@ -15,7 +18,7 @@ const Spit = (() => {
     const deck = [];
     for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) deck.push({ r, s, up: false });
     shuffle(deck, rnd);
-    const G = { layout: opts.layout, shuffle: !!opts.shuffle, round: 0, decks: [deck.slice(0, 26), deck.slice(26)] };
+    const G = { layout: opts.layout, shuffle: !!opts.shuffle, round: 0, power: !!opts.power, powers: [[], []], decks: [deck.slice(0, 26), deck.slice(26)] };
     deal(G);
     return G;
   }
@@ -39,6 +42,7 @@ const Spit = (() => {
     G.shared = G.low === null ? [[], []] : [[]];
     G.decks = null;
     G.phase = 'ready'; // ready, play, pick, dealt, over
+    G.wild = [false, false]; // whose next card fits on any shared pile
     G.winner = null;   // who cleared their stock piles this round
     G.stale = false;
   }
@@ -58,7 +62,7 @@ const Spit = (() => {
     if (G.phase !== 'play') return false;
     const src = G.stock[p][from], card = src && top(src);
     if (!card || !card.up) return false;
-    if (to.t === 'shared') { const pile = G.shared[to.i]; return !!pile && pile.length > 0 && next(card, top(pile)); }
+    if (to.t === 'shared') { const pile = G.shared[to.i]; return !!pile && pile.length > 0 && (next(card, top(pile)) || (!!G.wild && G.wild[p])); }
     if (to.i === from || !G.stock[p][to.i]) return false;
     const dst = G.stock[p][to.i];
     return dst.length ? top(dst).r === card.r : src.length > run(src);
@@ -75,10 +79,47 @@ const Spit = (() => {
   function move(G, p, from, to, guessing) {
     if (!legal(G, p, from, to)) return false;
     const src = G.stock[p][from];
-    (to.t === 'shared' ? G.shared : G.stock[p])[to.i].push(...src.splice(src.length - run(src)));
+    const cards = src.splice(src.length - run(src));
+    (to.t === 'shared' ? G.shared : G.stock[p])[to.i].push(...cards);
+    G.got = []; // power cards earned by this move
+    if (to.t === 'shared') {
+      if (G.wild) G.wild[p] = false;
+      if (G.power && !guessing) for (let k = 2; k < cards.length && G.powers[p].length < HAND; k++) {
+        const x = POWERS[Math.floor(Math.random() * POWERS.length)]; G.powers[p].push(x); G.got.push(x);
+      }
+    }
     if (src.length && top(src).r) top(src).up = true; // online, a hidden card has no rank until the server sends it
     if (!guessing && left(G, p) === 0) finishRound(G, p);
     return true;
+  }
+
+  // Two of your piles that match, to put together. Bots that save up for Triples look for this first.
+  function findPair(G, p) {
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++)
+      if (i !== j && G.stock[p][j].length && legal(G, p, i, { t: 'stock', i: j })) return { from: i, to: { t: 'stock', i: j } };
+    return null;
+  }
+  const usable = (G, p, type) => G.phase === 'play' && (type === 'freeze' || (type === 'wild' && !G.wild[p]) || (type === 'shove' && left(G, p) > 0) || (type === 'fresh' && G.spit[p].length > 0));
+  const biggest = cols => cols.reduce((b, c, i) => c.length > cols[b].length ? i : b, 0);
+  // Play power card number k. Returns what happened, or null if it can't be used now.
+  function usePower(G, p, k) {
+    const type = G.powers[p][k];
+    if (!type || !usable(G, p, type)) return null;
+    G.powers[p].splice(k, 1);
+    const did = { type };
+    if (type === 'wild') G.wild[p] = true;
+    if (type === 'shove') { // the top card of your biggest pile lands on their biggest pile
+      did.from = biggest(G.stock[p]); did.to = biggest(G.stock[1 - p]);
+      const src = G.stock[p][did.from];
+      G.stock[1 - p][did.to].push(src.pop());
+      if (src.length) top(src).up = true;
+      if (left(G, p) === 0) finishRound(G, p);
+    }
+    if (type === 'fresh') { // a new card from your spit pile covers your shared pile
+      const c = G.spit[p].shift(); c.up = true; did.to = G.shared.length === 1 ? 0 : p;
+      G.shared[did.to].push(c);
+    }
+    return did;
   }
 
   // The next useful move for a player, or null if they are stuck.
@@ -164,6 +205,6 @@ const Spit = (() => {
 
   const total = (G, p) => G.decks ? G.decks[p].length : left(G, p) + G.spit[p].length;
 
-  return { LAYOUTS, newGame, deal, legal, targets, move, findMove, bothStuck, spit, pick, left, total, top, run };
+  return { LAYOUTS, newGame, deal, legal, targets, move, findMove, bothStuck, spit, pick, left, total, top, run, findPair, usable, usePower, POWERS, FREEZE };
 })();
 if (typeof module !== 'undefined') module.exports = Spit;

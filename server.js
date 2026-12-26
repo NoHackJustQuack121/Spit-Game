@@ -2,14 +2,15 @@
 // The server holds the real cards. Players only send what they want to do, and only see what they should.
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
-const Spit = require('./engine.js');
+const Spit = require('./engine.js'), Curse = require('./curses.js');
 
 const TIME = { deal: 2700, flip: 700, idle: 10000, pick: 10000, next: 20000, away: 10000, lobby: 300000, still: 15000, warn: 5000 }; // milliseconds
 if (process.env.SPIT_FAST) for (const k in TIME) TIME[k] = Math.ceil(TIME[k] / 20); // for tests
+TIME.freeze = process.env.SPIT_FAST ? 125 : Spit.FREEZE;
 
 const BUDGET = process.env.SPIT_FAST ? 1e5 : 60; // messages one player may send per second
 
-const FILES = { '/': 'index.html', '/index.html': 'index.html', '/engine.js': 'engine.js', '/sounds.js': 'sounds.js', '/tables.js': 'tables.js', '/game.js': 'game.js' };
+const FILES = { '/': 'index.html', '/index.html': 'index.html', '/engine.js': 'engine.js', '/sounds.js': 'sounds.js', '/tables.js': 'tables.js', '/curses.js': 'curses.js', '/game.js': 'game.js' };
 const server = http.createServer((req, res) => {
   const file = FILES[req.url.split('?')[0]];
   if (!file) { res.writeHead(404); return res.end('Not found'); }
@@ -32,6 +33,8 @@ function view(G, seat) {
   const both = a => seat ? [a[1], a[0]] : a;
   const shared = G.shared.map(p => p.map((c, i) => i === p.length - 1 ? hide(c) : { up: false }));
   return {
+    tables: both(G.tables), fx: both(G.fx || [Curse.clean(), Curse.clean()]).map(f => Curse.shift(f, -Date.now(), i => flipPile(G, seat, i))),
+    power: G.power, powers: [G.powers[seat], G.powers[1 - seat].map(() => null)], wild: both(G.wild), // you see how many cards they hold, not which
     layout: G.layout, round: G.round, phase: G.phase, stale: G.stale, winner: who(G.winner), low: who(G.low),
     stock: both(G.stock).map(cols => cols.map(c => c.map(hide))),
     spit: both(G.spit).map(p => p.map(() => ({ up: false }))),
@@ -49,6 +52,7 @@ function tell(room, ev, rejected) {
       t: 'state', G: view(room.G, seat), ack: s.ack, bad: rejected && rejected.seat === seat ? rejected.id : null,
       ev: ev ? ev(seat) : null, called: [room.called[seat], room.called[1 - seat]], ready: [room.ready[seat], room.ready[1 - seat]],
       away: !o || !o.ws, done: room.done, quit: room.quit, why: room.why, finished: room.finished,
+      ice: [seat, 1 - seat].map(p => Math.max(0, room.ice[p] - Date.now())),
       warn: [seat, 1 - seat].map(p => warning(room, p)), flipping: room.flipping, length: room.opts.length, table: room.table,
     }));
   });
@@ -76,6 +80,7 @@ setInterval(() => rooms.forEach(room => {
   const w = [0, 1].map(p => warning(room, p) > 0);
   if (w.some((x, p) => x && !room.warned[p])) { room.warned = w; tell(room); }
   room.warned = w;
+  for (const c of Curse.tick(room.G, t)) tell(room, seat => ({ ...c, t: 'curse', p: c.p === seat ? 0 : 1, i: c.key === 'furnace' ? flipPile(room.G, seat, c.i) : c.i }));
 }), TIME.still / 60);
 // End the whole match early.
 function finish(room, winner, why) {
@@ -91,14 +96,16 @@ function start(room, fresh) {
   if (fresh) { // a new table each game, never the same twice in a row
     room.table = room.table === undefined ? crypto.randomInt(6e6) : room.table + 1 + crypto.randomInt(5);
     room.G = Spit.newGame(room.opts);
+    room.G.tables = room.seats.map(s => room.opts.power ? s.table : null);
   } else Spit.deal(room.G);
-  Object.assign(room, { called: [false, false], ready: [false, false], done: false, quit: false, flipping: false, warned: [false, false] });
+  Object.assign(room, { called: [false, false], ready: [false, false], done: false, quit: false, flipping: false, warned: [false, false], ice: [0, 0] });
   wait(room, TIME.deal, () => flip(room));
   tell(room, () => ({ t: 'deal' }));
 }
 function flip(room) {
   const t = Date.now(), first = room.G.phase === 'ready';
   room.last = [0, 1].map(p => first || room.called[p] ? t : room.last[p]); // a player who isn't there gets no extra time
+  if (first) Curse.start(room.G, t);
   const who = Spit.spit(room.G);
   room.called = [false, false]; room.flipping = false;
   if (room.G.phase === 'play') { wait(room, 0, null); tell(room, seat => ({ t: 'spit', who: who.map(p => p === seat ? 0 : 1) })); }
@@ -114,23 +121,35 @@ function ended(room, ev) {
 }
 function take(room, p, i) { if (Spit.pick(room.G, p, i)) ended(room, seat => ({ t: 'pick', p: p === seat ? 0 : 1 })); }
 
+const table = m => Curse.KEYS.includes(m.table) ? m.table : null; // the page keeps track of which tables a player has won
 const int = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
 const DO = {
   move(room, seat, m) {
     const G = room.G, s = room.seats[seat];
     if (!Number.isInteger(m.id)) return;
     s.ack = m.id;
-    const ok = !gone(room) && !room.flipping && int(m.from, 4) && m.to && (m.to.t === 'shared' ? int(m.to.i, G.shared.length - 1) : m.to.t === 'stock' && int(m.to.i, 4));
+    const ok = !gone(room) && !room.flipping && Date.now() > room.ice[seat] - 80 && int(m.from, 4) && m.to && (m.to.t === 'shared' ? int(m.to.i, G.shared.length - 1) : m.to.t === 'stock' && int(m.to.i, 4));
     const to = ok && { t: m.to.t, i: m.to.t === 'shared' ? flipPile(G, seat, m.to.i) : m.to.i };
     if (ok && G.phase === 'play' && Spit.top(G.stock[seat][m.from])) room.last[seat] = Date.now(); // losing a race still counts as playing
-    if (!ok || !Spit.legal(G, seat, m.from, to)) return tell(room, null, { seat, id: m.id });
+    const card = ok && Spit.top(G.stock[seat][m.from]); // a curse may have moved the pile they grabbed
+    if (!card || card.r !== m.r || card.s !== m.s || !Spit.legal(G, seat, m.from, to) || !Curse.allows(G, seat, m.from, to, Date.now() + 80)) return tell(room, null, { seat, id: m.id });
     const src = G.stock[seat][m.from], cards = src.slice(-Spit.run(src)).map(c => ({ r: c.r, s: c.s, up: true }));
-    Spit.move(G, seat, m.from, to);
-    const ev = to_ => ({ t: 'move', p: to_ === seat ? 0 : 1, from: m.from, to: { t: to.t, i: to.t === 'shared' ? flipPile(G, to_, to.i) : to.i }, cards });
+    Spit.move(G, seat, m.from, to); Curse.played(G, seat, to, Date.now());
+    const ev = to_ => ({ t: 'move', p: to_ === seat ? 0 : 1, from: m.from, to: { t: to.t, i: to.t === 'shared' ? flipPile(G, to_, to.i) : to.i }, cards, got: to_ === seat ? G.got : G.got.map(() => null) });
     if (G.phase !== 'play') return ended(room, ev);
     room.called[seat] = false; // playing a card takes back your Spit call
     if (to.t === 'shared' || !room.called[1 - seat]) idle(room); // shuffling your own piles doesn't hold up a Spit call
     tell(room, ev);
+  },
+  power(room, seat, m) {
+    const G = room.G;
+    if (!int(m.k, 2) || G.powers[seat][m.k] !== m.type || gone(room) || room.flipping || Date.now() < room.ice[seat]) return;
+    const did = Spit.usePower(G, seat, m.k); if (!did) return;
+    const ev = to => ({ t: 'power', p: to === seat ? 0 : 1, did: did.type === 'fresh' ? { ...did, to: flipPile(G, to, did.to) } : did });
+    room.last[seat] = Date.now(); room.called[seat] = false;
+    if (did.type === 'freeze') { room.ice[1 - seat] = Date.now() + TIME.freeze; room.last[1 - seat] += TIME.freeze; } // being frozen doesn't count as standing still
+    if (G.phase !== 'play') return ended(room, ev);
+    idle(room); tell(room, ev);
   },
   spit(room, seat) {
     if (room.G.phase !== 'play' || room.flipping || gone(room)) return;
@@ -177,16 +196,16 @@ wss.on('connection', ws => {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'create' && !room) {
       if (rooms.size >= 1000) return say({ t: 'error', text: 'The server is full. Try again in a few minutes.' });
-      const r = { code: newCode(), seats: [null, null], G: null, opts: { layout: Object.hasOwn(Spit.LAYOUTS, m.layout) ? m.layout : '1-1-6-1-1', length: m.length === 'one' ? 'one' : 'full', shuffle: !!m.shuffle } };
+      const r = { code: newCode(), seats: [null, null], G: null, opts: { layout: Object.hasOwn(Spit.LAYOUTS, m.layout) ? m.layout : '1-1-6-1-1', length: m.length === 'one' ? 'one' : 'full', shuffle: !!m.shuffle, power: !!m.power } };
       const token = crypto.randomUUID();
-      rooms.set(r.code, r); r.seats[0] = { ws, token, ack: 0 }; sit(r, 0, token);
+      rooms.set(r.code, r); r.seats[0] = { ws, token, ack: 0, table: table(m) }; sit(r, 0, token);
     } else if (m.t === 'join' && !room) {
       const r = rooms.get(String(m.code || '').toUpperCase().slice(0, 4));
       if (!r) return say({ t: 'error', text: 'There is no room with that code. Check it with your friend.' });
       if (r.seats[1]) return say({ t: 'error', text: 'That room already has two players.' });
       if (!r.seats[0].ws) return say({ t: 'error', text: 'Your friend is not in that room right now.' });
       const token = crypto.randomUUID();
-      r.seats[1] = { ws, token, ack: 0 }; sit(r, 1, token); start(r, true);
+      r.seats[1] = { ws, token, ack: 0, table: table(m) }; sit(r, 1, token); start(r, true);
     } else if (m.t === 'back' && !room) { // reconnecting after a dropped connection
       const r = rooms.get(String(m.code || '')), i = r ? r.seats.findIndex(s => s && s.token === m.token) : -1;
       if (i < 0) return say({ t: 'gone' });

@@ -76,6 +76,21 @@ const makeKit = ctx => {
     scoop: t => { for (let k = 0; k < 9; k++) noise(t + k * .028, .04, .26, 1700 + k * 260, { q: 1.2 }); snap(t + .28, .9); },
     win: t => [62, 66, 69, 74, 78, 81].forEach((m, i) => { tone(t + i * .085, hz(m), .32, .2, { type: 'square', cut: 2800 }); tone(t + i * .085, hz(m - 12), .32, .18, { type: 'triangle' }); }),
     lose: t => [65, 64, 60, 57].forEach((m, i) => tone(t + i * .16, hz(m), .34, .2, { type: 'triangle', to: hz(m) * .97 })),
+    curse: (t, key) => {
+      tone(t, 98, .45, .3, { type: 'sawtooth', to: 65, cut: 900 }); tone(t, 104, .45, .2, { type: 'sawtooth', to: 69, cut: 900 });
+      if (key === 'paint') { noise(t, .18, .5, 700, { to: 260, q: 1.4 }); snap(t + .05, .8, .6); }
+      if (key === 'bay') noise(t, .6, .4, 500, { to: 1800, q: .8, attack: .25 });
+      if (key === 'blossom') [86, 81, 84, 79].forEach((m, i) => tone(t + i * .06, hz(m), .2, .12, { type: 'triangle' }));
+      if (key === 'aurora') [95, 91, 86].forEach((m, i) => tone(t + i * .05, hz(m), .35, .12, { type: 'triangle' }));
+      if (key === 'city') { noise(t, .06, .4, 5000, { type: 'highpass' }); tone(t + .05, 900, .3, .15, { type: 'square', to: 60, cut: 3000 }); }
+      if (key === 'furnace') noise(t, .7, .5, 380, { to: 1300, q: .7, attack: .12 });
+    },
+    unlock: t => [57, 62, 66, 69, 74, 78, 81, 86].forEach((m, i) => { tone(t + i * .07, hz(m), .5, .17, { type: 'square', cut: 3200 }); tone(t + i * .07, hz(m - 12), .5, .12, { type: 'triangle' }); }),
+    earn: t => [74, 78, 81, 86].forEach((m, i) => { tone(t + .3 + i * .06, hz(m), .22, .17, { type: 'square', cut: 4200 }); tone(t + .3 + i * .06, hz(m + 12), .3, .07, { type: 'triangle' }); }),
+    freeze: t => { noise(t, .5, .3, 7000, { to: 2500, q: 2 }); [98, 95, 91, 86, 83].forEach((m, i) => tone(t + i * .05, hz(m), .4, .1, { type: 'triangle', detune: i * 9 })); tone(t, 90, .3, .4, { to: 45 }); },
+    wild: t => [62, 65, 69, 72, 76, 79, 83].forEach((m, i) => tone(t + i * .035, hz(m), .2, .15, { type: 'sawtooth', cut: 2600 })),
+    shove: t => { noise(t, .2, .45, 500, { to: 2600, q: 1.1, attack: .08 }); snap(t + .2, 1.2, .8); tone(t + .2, 140, .22, .45, { to: 50 }); },
+    fresh: t => { kit.deal(t); snap(t + .17, 1); tone(t + .17, hz(74), .16, .14, { type: 'triangle' }); },
     click: t => { tone(t, 680, .04, .14, { type: 'square', to: 480, cut: 2400 }); },
   };
 

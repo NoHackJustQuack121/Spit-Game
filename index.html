@@ -40,7 +40,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .n{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(-12px - var(--s,0)*var(--h)*.25);z-index:3;background:var(--night);color:#fff;font-weight:700;font-size:20px;line-height:22px;min-width:28px;padding:0 7px;border-radius:4px;text-align:center;pointer-events:none}
 .bot .n{bottom:-12px}
 .stk{position:absolute;inset:0;pointer-events:none;transition:translate .1s}
-.card{position:absolute;inset:0;pointer-events:none;color:var(--ink);translate:0 calc(var(--k,0)*25%);animation:sway 3.4s ease-in-out infinite alternate;animation-delay:var(--dl,0s);filter:drop-shadow(0 calc(var(--p)*1.2) 0 #0a081666)}
+.card{position:absolute;inset:0;pointer-events:none;color:var(--ink);translate:0 calc(var(--k,0)*var(--f,25%));animation:sway 3.4s ease-in-out infinite alternate;animation-delay:var(--dl,0s);filter:drop-shadow(0 calc(var(--p)*1.2) 0 #0a081666)}
 @keyframes sway{from{rotate:-1.3deg}to{rotate:1.3deg}}
 .f{position:absolute;inset:0;clip-path:var(--notch);background:linear-gradient(var(--card) 93%,#cfc4a8 0)}
 .hot{color:var(--hot)}
@@ -91,19 +91,51 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #say{min-height:30px;text-align:center;font-weight:700;font-size:25px;line-height:26px;margin-top:calc(var(--w)*.2)}
 #say:not(:empty)::before,#say:not(:empty)::after{content:none}
 #say span{display:inline-block;background:var(--night);border-radius:6px;padding:4px 14px 6px}
-#spitbtn{align-self:center;margin-top:calc(var(--w)*.2);min-width:190px;min-height:56px;font-size:36px;line-height:1;--c:#c98a12;--d:#7d5205;z-index:5;position:relative}
-#spitbtn:not([hidden])+#say{margin-top:0}
+#tray{display:flex;gap:12px;justify-content:center;align-items:center;margin-top:calc(var(--w)*.2);position:relative;z-index:5}
+#tray:has(#powers:empty):has(#spitbtn[hidden]){display:none}
+#tray+#say{margin-top:0}
+#powers{display:flex;gap:7px}#powers:empty{display:none}
+.pw{width:58px;height:62px;border-radius:6px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:18px;line-height:1;background:#1d1a2ba6;outline:2px dashed #ffffff66;outline-offset:-4px}
+.pw svg{width:30px;height:30px;fill:currentColor;shape-rendering:crispEdges}
+.pw.has{background:var(--pc);color:#fff;outline:none;box-shadow:0 5px 0 #0a081699,inset 0 0 0 3px #ffffff59;text-shadow:0 2px 0 #0006}
+.pw.has:hover{filter:brightness(1.15)}.pw.has:active{transform:translateY(4px);box-shadow:0 1px 0 #0a081699}
+.pw.new{animation:gain .5s}
+@keyframes gain{0%{scale:.2;rotate:-30deg}60%{scale:1.3;rotate:8deg}}
+.freeze{--pc:#2389c9}.wild{--pc:#8a4fd0}.shove{--pc:#cf4a35}.fresh{--pc:#2b8f5a}
+#foepow{display:inline-flex;gap:3px;margin-left:7px;vertical-align:middle}#foepow i{width:9px;height:13px;background:var(--sun);border-radius:2px}
+.iced .card{filter:brightness(1.05) sepia(1) hue-rotate(165deg) saturate(2.6);animation-play-state:paused}
+.iced::after{content:"";position:absolute;inset:-6px;background:repeating-linear-gradient(135deg,#bfeaff5c 0 8px,#eaf9ff2e 8px 16px);box-shadow:inset 0 0 0 4px #d9f4ff;pointer-events:none;z-index:4}
+.row{position:relative}
+#merow.wildon .slot:not([data-t=spit]) .f{box-shadow:none;background:linear-gradient(#f1dcff 93%,#b48be0 0)}
+.picks{list-style:none;padding:0;margin:0 0 6px;display:grid;gap:7px}.picks li{margin:0}
+.picks button,#pickt{display:grid;grid-template-columns:44px 1fr auto;gap:0 12px;align-items:center;width:100%;text-align:left;padding:6px 10px 7px 6px;border-radius:6px;background:#3a3454;line-height:1.1}
+.picks button:hover,#pickt:hover{filter:brightness(1.15)}
+.sw{width:44px;height:40px;border-radius:4px;display:grid;place-items:center}.sw svg{width:26px;fill:currentColor;shape-rendering:crispEdges}
+.picks small,#pickt small{display:block;font-size:18px;color:#d3cde8}
+.picks .on{background:#12858a}.picks .on small{color:#e2fbfa}
+.picks .locked .sw{filter:grayscale(1) brightness(.55)}.picks .locked{background:#2f2a45}
+#pickt{margin-bottom:14px}
+.blind .stk::after,.icy .stk::after,.burn .stk::after{content:"";position:absolute;inset:0 0 calc(var(--s,0)*var(--h)*-.25);z-index:2}
+.blind .stk::after{background:radial-gradient(circle at 30% 25%,#ff9fd0 0 9%,#0000 10%),linear-gradient(#e0438f,#a82a72);clip-path:polygon(0 0,100% 0,100% 84%,90% 84%,90% 96%,78% 96%,78% 82%,62% 82%,62% 100%,46% 100%,46% 86%,30% 86%,30% 94%,16% 94%,16% 80%,0 80%)}
+.icy .card{filter:sepia(1) hue-rotate(165deg) saturate(2.6);animation-play-state:paused}
+.icy .stk::after{background:repeating-linear-gradient(135deg,#bfeaff66 0 7px,#eaf9ff33 7px 14px);box-shadow:inset 0 0 0 4px #d9f4ff}
+.burn .stk::after{background:linear-gradient(#0000 10%,#ff7a1fcc 55%,#ffd23c);clip-path:polygon(0 45%,10% 25%,20% 45%,32% 12%,44% 40%,56% 5%,66% 38%,78% 18%,88% 42%,100% 22%,100% 100%,0 100%);animation:lick .3s steps(2) infinite alternate}
+@keyframes lick{to{transform:translateY(-5px) scaleX(-1)}}
+.burn .card{filter:brightness(.45)}
+.dark .f{background:#0c0b18;box-shadow:none}.dark .f>*{opacity:0}
+.heavy .stk{translate:0 7px;filter:brightness(.62)}
+#spitbtn{min-width:150px;min-height:56px;font-size:36px;line-height:1;--c:#c98a12;--d:#7d5205;z-index:5;position:relative}
 #spitbtn.on{--c:#474163;--d:#2a2540;font-size:25px}
 .pop.p3{font-size:88px;color:#ff9d3c}.pop.p4{font-size:120px;color:#ff5a6e}
 .quake{animation:quake .4s}
 @keyframes quake{15%{transform:translate(-11px,8px) rotate(-.6deg)}35%{transform:translate(10px,-8px) rotate(.6deg)}55%{transform:translate(-7px,5px)}75%{transform:translate(5px,-3px)}}
 #keys{margin:auto 0 6px;text-align:center;font-size:20px;align-self:center;background:#1d1a2bd9;border-radius:6px;padding:1px 12px 4px}
-@media(max-width:700px),(max-height:680px){#keys{display:none}}
+@media(max-width:700px),(max-height:800px){#keys{display:none}}
 @media(max-width:800px),(max-height:680px){.side{font-size:17px;line-height:1;gap:7px}.side div{min-width:0;padding:4px 9px 5px}.side big{font-size:26px}}
 @media(max-width:560px){.side{font-size:14px;gap:5px}.side div{padding:2px 7px 3px}.side big{font-size:19px}.bar{gap:6px}.btn{padding:0 11px}}
 </style>
   <section id="mid" aria-label="Shared piles">
-    <div class="side" id="ls"><div><span id="btl">Bot cards</span><big id="bt">26</big></div><div>Your cards<big id="mt">26</big></div></div>
+    <div class="side" id="ls"><div><span id="btl">Bot cards</span><span id="foepow"></span><big id="bt">26</big></div><div>Your cards<big id="mt">26</big></div></div>
     <button class="slot" data-t="shared" data-i="0"></button>
     <button class="slot" data-t="shared" data-i="1"></button>
     <div class="side" id="rs"><div><span id="spl">Bot speed</span><big id="sp">Easy</big></div><div>Round<big id="rd">1</big></div></div>
@@ -111,9 +143,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
   </section>
   <section class="half me" aria-label="You">
     <div class="row" id="merow"></div>
-    <button class="btn" id="spitbtn" hidden>Spit</button>
+    <div id="tray"><div id="powers" role="group" aria-label="Your power cards"></div><button class="btn" id="spitbtn" hidden>Spit</button></div>
     <div id="say" role="status"></div>
-    <div id="keys">Keyboard: 1 to 5 picks a pile, left and right arrows play it on a shared pile.</div>
+    <div id="keys">Keyboard: 1 to 5 picks a pile, left and right arrows play it, Q W E use power cards.</div>
   </section>
 </main>
 <div id="crt"></div>
@@ -143,7 +175,7 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
 @media(min-width:520px){.two,#vols{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}#vols legend{float:left;grid-column:1/-1}}
 .head{display:flex;justify-content:space-between;align-items:flex-start}
 #hist{--c:#7557c9;--d:#443084}
-#dhist{padding-bottom:0}
+#dhist,#dladder,#dtable{padding-bottom:0}
 #hwho{display:grid;gap:10px;margin-bottom:18px}
 #hwho div{display:grid;grid-template-columns:1fr auto;gap:4px 12px}
 #hwho .rate{display:block;grid-column:1/-1;height:12px;background:#b93a50;border-radius:3px;overflow:hidden}
@@ -168,27 +200,34 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
   <div class="head"><h2 id="mt1">Spit</h2><button type="button" class="btn" id="hist">History</button></div>
   <form id="opts">
     <fieldset><legend>Play against</legend><div class="opts">
-      <label><input type="radio" name="mode" value="bot" checked><span>The bot</span></label>
-      <label><input type="radio" name="mode" value="online"><span>A friend online</span></label></div></fieldset>
+      <label><input type="radio" name="mode" value="bot" checked><span>A bot</span></label>
+      <label><input type="radio" name="mode" value="ladder"><span>Bot ladder</span></label>
+      <label><input type="radio" name="mode" value="online"><span>A friend</span></label></div></fieldset>
     <fieldset id="joinbox" hidden><legend>Got a room code?</legend><div class="opts">
       <input id="code" maxlength="4" placeholder="ABCD" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code">
       <button type="button" class="btn" id="join">Join room</button></div></fieldset>
     <p id="orhost" hidden>Or make a room and send the code to a friend.</p>
+    <p id="ladinfo" hidden></p>
     <fieldset id="speedbox"><legend>Bot speed</legend><div class="opts">
       <label><input type="radio" name="speed" value="Easy" checked><span>Easy</span></label>
       <label><input type="radio" name="speed" value="Medium"><span>Medium</span></label>
       <label><input type="radio" name="speed" value="Hard"><span>Hard</span></label></div></fieldset>
-    <fieldset><legend>Setup</legend><div class="opts">
+    <div class="two">
+    <fieldset id="setbox"><legend>Setup</legend><div class="opts">
       <label><input type="radio" name="layout" value="1-1-6-1-1" checked><span>1-1-6-1-1</span></label>
       <label><input type="radio" name="layout" value="1-2-3-4-5"><span>1-2-3-4-5</span></label></div></fieldset>
-    <div class="two">
-    <fieldset><legend>Length</legend><div class="opts">
+    <fieldset id="powbox"><legend>Powers and curses</legend><div class="opts">
+      <label><input type="radio" name="power" value="1" checked><span>On</span></label>
+      <label><input type="radio" name="power" value=""><span>Off</span></label></div></fieldset>
+    <fieldset id="lenbox"><legend>Length</legend><div class="opts">
       <label><input type="radio" name="length" value="full" checked><span>Full game</span></label>
       <label><input type="radio" name="length" value="one"><span>One round</span></label></div></fieldset>
-    <fieldset><legend>Shuffle between rounds</legend><div class="opts">
+    <fieldset id="shufbox"><legend>Shuffle between rounds</legend><div class="opts">
       <label><input type="radio" name="shuffle" value="" checked><span>No</span></label>
       <label><input type="radio" name="shuffle" value="1"><span>Yes</span></label></div></fieldset>
     </div>
+    <input type="hidden" name="table" value="">
+    <button type="button" id="pickt"><span class="sw"></span><span>Your table<small></small></span></button>
     <fieldset id="vols"><legend>Volume</legend>
       <label>Effects <input type="range" id="vfx" min="0" max="100" step="5"></label>
       <label>Music <input type="range" id="vmusic" min="0" max="100" step="5"></label></fieldset>
@@ -203,6 +242,19 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
   <div id="bigcode"></div>
   <button class="main" id="copy">Copy invite link</button>
   <button class="ghost" id="unlobby">Close room</button>
+</dialog>
+<dialog id="dtable" aria-labelledby="tl">
+  <h2 id="tl">Your table</h2>
+  <p>Beat a bot on the ladder to win its table. Bring one to a game and its curse hits only your opponent.</p>
+  <ol id="tlist" class="picks"></ol>
+  <div class="foot"><button class="main" id="tclose">Done</button></div>
+</dialog>
+<dialog id="dladder" aria-labelledby="ll">
+  <h2 id="ll">Bot ladder</h2>
+  <p id="lsum"></p>
+  <ol id="rungs" class="picks"></ol>
+  <div class="foot"><button class="main" id="fight">Fight</button>
+  <button class="ghost" id="lback">Back to menu</button></div>
 </dialog>
 <dialog id="dhist" aria-labelledby="hh">
   <h2 id="hh">History</h2>
@@ -221,6 +273,8 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
     <li>Against the bot, new cards flip when nobody can move. Online, nobody tells you: press Spit when you think you are out of moves. When both players have pressed it, new cards flip. Playing a card takes your call back.</li>
     <li>Online, if you leave or do nothing for 15 seconds, you lose the match. You get a 5 second warning.</li>
     <li>Clear your five piles and both shared piles stand up as towers with their card counts. Tap the smaller one to take it. Your opponent gets the other.</li>
+    <li>With power cards on, playing a Triple earns one and Quads earn two. You can hold three. Press one to use it, or Q, W and E.<ul id="plist"></ul></li>
+    <li>Every table has a curse. Beat a bot on the ladder to win its table, then bring it to any game. It only hurts your opponent. Turn powers and curses off for plain Spit.</li>
     <li>Get so low that you have no spit pile, then clear your piles first, and you win the game.</li>
   </ul>
   <p>Drag a card, or tap it and then tap a green pile. Tapping the same card twice plays it on the first shared pile it fits.</p>
@@ -233,6 +287,7 @@ dialog ul{padding-left:20px;margin:0 0 16px}dialog li{margin-bottom:8px}
 
 <script src="engine.js"></script>
 <script src="sounds.js"></script>
+<script src="curses.js"></script>
 <script src="tables.js"></script>
 <script src="game.js"></script>
 </body>

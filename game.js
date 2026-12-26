@@ -17,9 +17,28 @@ const COURT = { // sword, mirror, crown
   13: px('.....#..... ....###.... #....#....# ##..###..## ##.#####.## ########### ##.##.##.## ########### ........... ########### ###########') };
 const SUITS = ['spades', 'hearts', 'clubs', 'diamonds'];
 const rank = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K' }[r] || String(r));
-const SPEED = { Easy: 2600, Medium: 1700, Hard: 950 };
+// The bots. ms is the average time between plays. A bot that saves puts matching piles together to go for Triples.
+const BOTS = { Easy: { ms: 2600 }, Medium: { ms: 1700 }, Hard: { ms: 950, save: true } };
+// The ladder, from the bottom up. burst is the chance of a very quick second play, gift is how many power cards it starts with.
+const LADDER = [
+  { name: 'Drip', table: 'paint', ms: 2900, about: 'Slow and sleepy' },
+  { name: 'Sandy', table: 'bay', ms: 2300, about: 'Steady, never in a rush' },
+  { name: 'Petal', table: 'blossom', ms: 1950, save: true, about: 'Saves up for Triples' },
+  { name: 'Frost', table: 'aurora', ms: 1700, gift: ['freeze', 'freeze'], about: 'Starts with two Freezes' },
+  { name: 'Volt', table: 'city', ms: 1650, burst: .4, about: 'Plays in quick bursts' },
+  { name: 'Orbit', table: 'moon', ms: 1250, save: true, gift: ['shove', 'shove'], about: 'Throws cards back at you' },
+  { name: 'The Furnace', table: 'furnace', ms: 950, save: true, burst: .15, gift: ['freeze', 'wild', 'shove'], about: 'The boss. Starts with three power cards' },
+];
+const POWER = {
+  freeze: { name: 'Freeze', text: "Your opponent can't play for 2.5 seconds.", art: px('....#.... .#..#..#. ..#.#.#.. ...###... ######### ...###... ..#.#.#.. .#..#..#. ....#....')() },
+  wild: { name: 'Wild', text: 'Your next card goes on any shared pile.', art: px('....#.... ....#.... ...###... ######### .#######. ..#####.. ..##.##.. .##...##. .#.....#.')() },
+  shove: { name: 'Shove', text: 'The top card of your biggest pile lands on theirs.', art: px('....#.... ...###... ..#####.. .#######. #########  ...###... ...###... ...###... ...###...'.replace('  ', ' '))() },
+  fresh: { name: 'Fresh', text: 'A new card from your spit pile covers your shared pile.', art: px('..#####.. .##...##. ##.....#. ##....... ##...#### ##....### .##...### ..#####.# .........')() },
+};
 
-let G = null, opt = { speed: 'Easy', layout: '1-1-6-1-1', length: 'full', shuffle: '', mode: 'bot' };
+let G = null, opt = { speed: 'Easy', layout: '1-1-6-1-1', length: 'full', shuffle: '', power: '1', table: '', mode: 'bot' };
+let ice = [0, 0]; // when each player thaws out
+let tip = '', tipEnd = 0; // a short notice that covers the usual message
 let net = null; // the online match, or null against the bot
 let sel = null, drag = null, hinted = null, msg = '';
 
@@ -29,9 +48,10 @@ $('merow').innerHTML = [0, 1, 2, 3, 4].map(i => slotHTML('stock', i)).join('') +
 $('botrow').innerHTML = '<div class="slot" data-t="botspit" data-i="0"></div>' + [0, 1, 2, 3, 4].map(i => `<div class="slot" data-t="bot" data-i="${i}"></div>`).join('');
 const slot = (t, i) => document.querySelector(`.slot[data-t=${t}][data-i="${i}"]`);
 
+let backOf = 0; // whose card backs to draw: 0 yours, 1 theirs
 const face = (c, k = 0) => c.up
   ? `<div class="card grp${c.s % 2 ? ' hot' : ''}" style="--k:${k};--dl:-${c.r * .7}s"><div class="f"><b>${rank(c.r)}</b>${COURT[c.r] ? PIPS[c.s]('pip') + COURT[c.r]() : PIPS[c.s]()}</div></div>`
-  : `<div class="card back"><div class="f">${Table.back}</div></div>`;
+  : `<div class="card back"><div class="f">${Table.back(backOf)}</div></div>`;
 // Matching cards are fanned out so you can see how many will be played.
 const fan = (pile, dir) => { const n = Spit.run(pile), g = pile.slice(-n); return g.map((c, j) => face(c, dir > 0 ? j : j - n + 1)).join(''); };
 const edge = n => { // the thickness of a pile, drawn as stacked card edges
@@ -49,7 +69,7 @@ function tower(n, most) {
   return { tall: n * u, html: `<div class="tower" style="--u:${u}px">${Array.from({ length: n }, (_, k) => `<i style="transform:translateX(${jog[k % 12]}px);animation-delay:${k * 14}ms"></i>`).join('')}</div>` };
 }
 function fill(el, pile, count, label, dir) {
-  const c = Spit.top(pile);
+  const c = Spit.top(pile); backOf = +el.dataset.t.startsWith('bot');
   const many = c && dir ? Spit.run(pile) : 1, under = c && pile[pile.length - many - 1];
   const tw = c && el.dataset.t === 'shared' && picking() ? tower(pile.length, Math.max(...G.shared.map(p => p.length))) : null;
   const up = tw && G.winner === 1; // the bot won, so its side is the empty one
@@ -57,15 +77,20 @@ function fill(el, pile, count, label, dir) {
   el.classList.toggle('up', !!up);
   el.style.zIndex = tw ? 6 : '';
   const html = c ? '<div class="stk">' + (tw ? tw.html : edge(pile.length)) + (many > 1 ? (under ? face({ ...under, up: false }) : '') + fan(pile, dir) : face(c)) + (tw ? `<div class="count">${pile.length}</div>` : '') + '</div>' + (count ? `<i class="n" style="font-style:normal">${pile.length}</i>` : '') : '';
-  if (el._h !== html) { el.innerHTML = html; el._h = html; el.style.setProperty('--s', dir > 0 ? many - 1 : 0); }
+  if (el._h !== html) { el.innerHTML = html; el._h = html; const f = Math.min(.25, .5 / Math.max(1, many - 1)); el.style.setProperty('--f', f * 100 + '%'); el.style.setProperty('--s', dir > 0 ? (many - 1) * f * 4 : 0); }
   el.setAttribute('aria-label', `${label}: ${c ? (c.up ? rank(c.r) + ' of ' + SUITS[c.s] + (many > 1 ? ', ' + many + ' matching cards' : '') : 'face down') : 'empty'}`);
 }
 
-const foe = bot => net ? 'Opponent' : bot; // what to call the other player
+const foe = bot => net ? 'Opponent' : G && G.rung !== undefined ? G.bot.name : bot;
+const them = () => net ? 'your opponent' : G && G.rung !== undefined ? G.bot.name : 'the bot';
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const clock = () => net ? performance.now() : now;
+const frozen = p => ice[p] > clock();
+function notice(text, ms = 3200) { tip = text; tipEnd = performance.now() + ms; } // what to call the other player
 function render() {
   if (!G) return;
   const from = drag && drag.moved ? drag.from : sel;
-  const goes = from === null ? [] : Spit.targets(G, 0, from);
+  const goes = from === null ? [] : Spit.targets(G, 0, from).filter(to => Curse.allows(G, 0, from, to, clock(), true));
   const isGo = (t, i) => goes.some(g => g.t === t && g.i === i);
   for (let i = 0; i < 5; i++) {
     const el = slot('stock', i);
@@ -84,13 +109,16 @@ function render() {
     el.classList.toggle('go', isGo('shared', i) || (picking() && G.winner === 0));
   }
   $('mt').textContent = Spit.total(G, 0); $('bt').textContent = Spit.total(G, 1);
-  $('rd').textContent = G.round; $('sp').textContent = net ? net.code : G.speed || opt.speed;
-  $('btl').textContent = net ? 'Opponent' : 'Bot cards'; $('spl').textContent = net ? 'Room' : 'Bot speed';
+  $('rd').textContent = G.round; const rung = G.rung !== undefined;
+  $('sp').textContent = net ? net.code : rung ? `${G.rung + 1} of ${LADDER.length}` : G.speed || opt.speed;
+  $('btl').textContent = net ? 'Opponent' : rung ? G.bot.name : 'Bot cards'; $('spl').textContent = net ? 'Room' : rung ? 'Ladder' : 'Bot speed';
+  renderPowers();
   $('hint').hidden = !!net;
   const b = $('spitbtn'); b.hidden = !net || G.phase !== 'play';
   if (net) { b.classList.toggle('on', net.called[0]); b.textContent = net.called[0] ? 'Called. Tap to undo' : 'Spit'; }
   Sound.heat(G.phase === 'play' && Math.min(Spit.left(G, 0), Spit.left(G, 1)) <= 4);
-  if ($('say')._m !== msg) { $('say')._m = msg; $('say').innerHTML = msg ? '<span></span>' : ''; if (msg) $('say').firstChild.textContent = msg; }
+  const line = tip || msg;
+  if ($('say')._m !== line) { $('say')._m = line; $('say').innerHTML = line ? '<span></span>' : ''; if (line) $('say').firstChild.textContent = line; }
   const row = $('botrow').getBoundingClientRect(), bar = $('menu').getBoundingClientRect();
   Table.lean((Spit.total(G, 1) - Spit.total(G, 0)) / 52, 1 - (row.top + bar.bottom) / 2 / innerHeight);
 }
@@ -110,6 +138,72 @@ function fly(a, el, ms = 170, cards = []) { // slide the new top card in from re
   });
   c.animate(steps, time(Math.max(0, n - 1))).onfinish = () => el.style.zIndex = '';
 }
+// ---- Table curses ----
+let fxSig = '';
+function fxShow() { // show which piles are cursed right now
+  if (!G || !G.fx) return;
+  const t = clock(), on = x => x && x.until > t ? x : null;
+  const now2 = G.fx.map(f => ({ blind: on(f.blind), block: on(f.block), dark: f.dark > t, heavy: f.cool > t }));
+  const sig = G.phase !== 'play' ? '-' : JSON.stringify(now2); if (sig === fxSig) return; fxSig = sig;
+  now2.forEach((f, p) => {
+    if (G.phase !== 'play') f.blind = f.block = f.dark = f.heavy = null;
+    for (let i = 0; i < 5; i++) { const c = slot(p ? 'bot' : 'stock', i).classList; c.toggle('blind', !!f.blind && f.blind.i === i); c.toggle('icy', !!f.block && f.block.t === 'stock' && f.block.i === i); }
+    if (!p) for (const i of [0, 1]) slot('shared', i).classList.toggle('burn', !!f.block && f.block.t === 'shared' && f.block.i === i);
+    const row = $(p ? 'botrow' : 'merow').classList; row.toggle('dark', !!f.dark); row.toggle('heavy', !!f.heavy);
+  });
+}
+function struck(c) { // a curse just hit player c.p
+  Sound.play('curse', c.key);
+  if (!c.p) {
+    notice(Curse.CURSES[c.key].hit, 2200);
+    if (c.key === 'blossom') { const mv = i => i === c.a ? c.b : i === c.b ? c.a : i; if (sel !== null) sel = mv(sel); if (drag) drag.from = mv(drag.from); }
+  }
+  render(); fxShow();
+  const side = c.p ? 'bot' : 'stock';
+  if (c.key === 'blossom') { fly(rect(slot(side, c.a)), slot(side, c.b), 380); fly(rect(slot(side, c.b)), slot(side, c.a), 380); }
+  if (c.key === 'bay') fly(rect(slot(c.p ? 'botspit' : 'spit', 0)), slot(side, c.i), 420);
+}
+
+// ---- Power cards ----
+const KEYS = 'QWE';
+function chill() { $('merow').classList.toggle('iced', !!G && frozen(0)); $('botrow').classList.toggle('iced', !!G && frozen(1)); }
+function renderPowers() {
+  const mine = G.power ? G.powers[0] : [], sig = G.power ? mine.join() + '|' : '';
+  if ($('powers')._s !== sig) {
+    const had = $('powers')._n || 0; $('powers')._s = sig; $('powers')._n = mine.length;
+    $('powers').innerHTML = G.power ? [0, 1, 2].map(k => mine[k] ? `<button class="pw has ${mine[k]}${k >= had ? ' new' : ''}" data-k="${k}" title="${POWER[mine[k]].text}">${POWER[mine[k]].art}${POWER[mine[k]].name}</button>` : '<div class="pw"></div>').join('') : '';
+  }
+  const n = G.power ? G.powers[1].length : 0;
+  if ($('foepow').childElementCount !== n) $('foepow').innerHTML = '<i></i>'.repeat(n);
+  $('merow').classList.toggle('wildon', !!G.wild[0]);
+  chill();
+}
+function power(k) {
+  const type = G && G.powers[0][k];
+  if (!type || G.phase !== 'play' || (net && (net.flipping || net.away))) return;
+  if (frozen(0) || !Spit.usable(G, 0, type)) { no($('powers')); notice(frozen(0) ? "You're frozen." : type === 'fresh' ? 'Your spit pile is empty.' : 'Your next card is already wild.', 1500); return render(); }
+  sel = null; drop();
+  if (net) return send({ t: 'power', k, type });
+  const did = Spit.usePower(G, 0, k); if (did) { showPower(0, did); settle(); }
+}
+$('powers').onclick = e => { const b = e.target.closest('.has'); if (b) { power(+b.dataset.k); b.blur(); } };
+function showPower(p, did) { // p used a power card
+  Sound.play(did.type);
+  if (did.type === 'freeze') { ice[1 - p] = clock() + Spit.FREEZE; if (p) { sel = null; drop(); call('Frozen!'); setTimeout(() => { if ($('call').textContent === 'Frozen!') call(''); }, 900); } }
+  if (p) notice(cap(them()) + ({ freeze: ' froze you.', wild: ' played Wild. Their next card goes anywhere.', shove: ' shoved a card onto your pile.', fresh: ' played Fresh.' }[did.type]), 2200);
+  else if (did.type === 'wild') notice('Wild: play any card on a shared pile.');
+  else tip = '';
+  render();
+  if (did.type === 'shove') fly(rect(slot(p ? 'bot' : 'stock', did.from)), slot(p ? 'stock' : 'bot', did.to), 300);
+  if (did.type === 'fresh') fly(rect(slot(p ? 'botspit' : 'spit', 0)), slot('shared', did.to), 240);
+}
+function earned(p, got) {
+  if (!got || !got.length) return;
+  Sound.play('earn');
+  notice(p ? `${cap(them())} earned ${count(got.length, 'power card')}.` : got.length > 1 ? `You earned ${got.map(x => POWER[x].name).join(' and ')}!` : `${POWER[got[0]].name}! ${POWER[got[0]].text}`, p ? 1800 : 3500);
+}
+$('plist').innerHTML = Object.values(POWER).map(x => `<li>${x.name}: ${x.text}</li>`).join('');
+
 const NAMES = [, , 'Double!', 'Triple!', 'Quads!'];
 function combo(el, n) { // a multi-card play gets a name and a bump
   if (n < 2) return Sound.play('place', 0, .09);
@@ -126,8 +220,13 @@ function call(t) { $('call').innerHTML = t ? `<span>${t}</span>` : ''; }
 let now = 0, last = performance.now(), jobs = [];
 const paused = () => document.hidden || !!document.querySelector('dialog[open]');
 const later = (ms, f) => jobs.push({ at: now + ms, f });
+let wasIced = false;
 setInterval(() => {
   const t = performance.now(), d = Math.min(100, t - last); last = t;
+  if (tip && t > tipEnd) { tip = ''; render(); }
+  fxShow();
+  if (G && !net && !paused() && G.phase === 'play') Curse.tick(G, now).forEach(struck);
+  const iced = !!G && (frozen(0) || frozen(1)); if (iced || wasIced) chill(); wasIced = iced;
   if (paused() && !net) return;
   now += d;
   const due = jobs.filter(j => j.at <= now); jobs = jobs.filter(j => j.at > now);
@@ -142,8 +241,9 @@ function readLog() {
 }
 function record() { // call once a whole game is over
   if (logged) return; logged = true;
-  const g = { who: net ? 'Online player' : (G.speed || opt.speed) + ' bot', result: G.winner === null ? 'none' : G.winner === 0 ? 'won' : 'lost', secs: Math.round((now - beganAt) / 1000), rounds: G.round, at: Date.now() };
+  const g = { who: net ? 'Online player' : G.rung !== undefined ? 'Ladder' : (G.speed || opt.speed) + ' bot', result: G.winner === null ? 'none' : G.winner === 0 ? 'won' : 'lost', secs: Math.round((now - beganAt) / 1000), rounds: G.round, at: Date.now() };
   if (net && net.quit) g.early = net.why;
+  if (G.rung !== undefined) Object.assign(g, { rounds: G.rung + 1, secs: g.secs + run.secs, bot: G.bot.name });
   try { localStorage.setItem(LOG, JSON.stringify([...readLog(), g].slice(-KEEP))); } catch {}
 }
 const count = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
@@ -152,7 +252,7 @@ function showLog() {
   const tally = a => [a.filter(g => g.result === 'won').length, a.filter(g => g.result === 'lost').length];
   const [w, l] = tally(all);
   $('hsum').textContent = all.length ? `${count(w, 'win')} and ${count(l, 'loss', 'losses')}. Saved in this browser.` : 'No finished games yet. Play one to the end and it shows up here.';
-  const order = ['Easy bot', 'Medium bot', 'Hard bot', 'Online player'];
+  const order = ['Easy bot', 'Medium bot', 'Hard bot', 'Ladder', 'Online player'];
   $('hwho').replaceChildren(...order.filter(o => all.some(g => g.who === o)).map(o => {
     const [a, b] = tally(all.filter(g => g.who === o)), row = el('div'), bar = el('div', undefined, 'rate'), fill = el('i');
     fill.style.width = (a + b ? a / (a + b) * 100 : 0) + '%'; bar.append(fill);
@@ -165,7 +265,7 @@ function showLog() {
     const why = { left: g.result === 'won' ? ', they left' : ', you left', still: ', ran out of time' }[g.early] || '';
     li.append(el('b', { won: 'Win', lost: 'Loss' }[g.result] || 'Even', { won: 'won', lost: 'lost' }[g.result] || 'none'), el('span', g.who),
       el('span', `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`),
-      el('small', `${count(+g.rounds || 1, 'round')}${why}, ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`));
+      el('small', `${g.bot ? (g.result === 'won' ? 'beat every bot' : 'lost to ' + g.bot) : count(+g.rounds || 1, 'round')}${why}, ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`));
     return li;
   }));
   $('hclear').hidden = !all.length; $('hclear').textContent = 'Clear history';
@@ -179,16 +279,97 @@ $('hclear').onclick = e => { // asks once before erasing
 };
 
 function begin() {
-  G = Spit.newGame({ layout: opt.layout, shuffle: opt.shuffle });
-  Table.set(G.table = Table.draw(opt.speed));
-  G.speed = opt.speed; G.length = opt.length; // kept with the game, so changing the menu later can't change it
+  G = Spit.newGame({ layout: opt.layout, shuffle: opt.shuffle, power: opt.power });
+  G.table = Table.draw(opt.speed);
+  G.tables = [opt.power ? myTable() : null, null];
+  Table.set(G.table, G.tables[0] || G.table);
+  G.bot = BOTS[opt.speed]; G.speed = opt.speed; G.length = opt.length; // kept with the game, so changing the menu later can't change it
   beganAt = now; logged = false;
   startRound();
 }
+// ---- The ladder: one round against each bot. Lose once and the run is over ----
+let run = { rung: 0, powers: [], secs: 0, best: 0, own: [] }, aim = 0; // own: tables you have won. aim: the bot picked on the ladder screen
+try { const r = JSON.parse(localStorage.getItem('spit-ladder')); if (r && Number.isInteger(r.rung) && LADDER[r.rung]) run = { rung: r.rung, powers: (r.powers || []).filter(x => POWER[x]).slice(0, 3), secs: +r.secs || 0, best: +r.best || 0, own: (r.own || []).filter(Table.has) }; } catch {}
+const myTable = () => run.own.includes(opt.table) ? opt.table : null;
+const saveRun = () => { try { localStorage.setItem('spit-ladder', JSON.stringify(run)); } catch {} };
+const swatch = key => { const t = Table.TABLES[key]; return `<span class="sw" style="background:${t.css.b2};color:${t.css.b4};box-shadow:inset 0 0 0 3px ${t.css.b1}">${t.back}</span>`; };
+function openLadder(pick = run.rung) {
+  aim = pick;
+  $('lsum').textContent = (run.rung ? `You've beaten ${count(run.rung, 'bot')} this run. ` : 'One round against each bot. Lose once and you start over. ') + 'Each win gets you a power card and the bot\'s table. Tap any bot to practice against it.' + (run.best ? ` Best run: ${run.best} of ${LADDER.length}.` : '');
+  $('rungs').innerHTML = LADDER.map((b, i) => `<li><button type="button" data-i="${i}" aria-pressed="${i === aim}" class="${i === aim ? 'on' : ''}">${swatch(b.table)}<span>${b.name}<small>${b.about}. ${Curse.rule(b.table, true)}</small></span><span>${i < run.rung ? 'Beaten' : i === run.rung ? 'Next' : ''}</span></button></li>`).reverse().join('');
+  $('fight').textContent = (aim === run.rung ? 'Fight ' : 'Practice against ') + LADDER[aim].name;
+  if (!$('dladder').open) { $('dladder').showModal(); const on = $('rungs').querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' }); }
+}
+$('rungs').onclick = e => { const b = e.target.closest('button'); if (b) { Sound.play('pickup'); openLadder(+b.dataset.i); } };
+function beginRung() { // practice is a fight with any bot that isn't next. It never changes your run.
+  const bot = LADDER[aim], practice = aim !== run.rung;
+  G = Spit.newGame({ layout: opt.layout, shuffle: false, power: true });
+  Object.assign(G, { bot, rung: aim, practice, table: bot.table, length: 'one', powers: [practice ? [] : run.powers.slice(), (bot.gift || []).slice()] });
+  G.tables = [myTable(), bot.table];
+  Table.set(bot.table, G.tables[0] || bot.table); beganAt = now; logged = true;
+  startRound();
+}
+// Your table: pick one you have won
+function tableUI() {
+  const key = myTable(), b = $('pickt');
+  b.querySelector('.sw').outerHTML = key ? swatch(key) : '<span class="sw" style="background:#474163">?</span>';
+  b.querySelector('small').textContent = key ? `${Table.TABLES[key].name}. ${Curse.rule(key, false)}` : run.own.length ? 'Random, with no curse. Tap to bring one of yours.' : 'Random. Beat bots on the ladder to win tables.';
+  b.hidden = !form.elements.namedItem('power').value && form.elements.namedItem('mode').value !== 'ladder';
+}
+function openTables() {
+  const row = (key, name, text, cls) => `<li><button type="button" data-k="${key}" class="${cls}" aria-pressed="${cls === 'on'}">${key ? swatch(key) : '<span class="sw" style="background:#474163">?</span>'}<span>${name}<small>${text}</small></span><span>${cls === 'locked' ? 'Locked' : cls === 'on' ? 'Yours' : ''}</span></button></li>`;
+  const mine = myTable();
+  $('tlist').innerHTML = row('', 'Random', 'A different table each game, with no curse.', mine ? '' : 'on') + LADDER.map(b => run.own.includes(b.table) ? row(b.table, Table.TABLES[b.table].name, Curse.rule(b.table, false), mine === b.table ? 'on' : '') : row(b.table, Table.TABLES[b.table].name, `Beat ${b.name} on the ladder. ${Curse.rule(b.table, false)}`, 'locked')).join('');
+  if (!$('dtable').open) $('dtable').showModal();
+}
+$('pickt').onclick = openTables;
+$('tlist').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.classList.contains('locked')) return no(b);
+  opt.table = form.elements.namedItem('table').value = b.dataset.k; Sound.play('pickup');
+  try { localStorage.setItem('spit-options', JSON.stringify(opt)); } catch {}
+  openTables(); tableUI();
+};
+$('tclose').onclick = () => $('dtable').close();
+// For testing: type "unlock" on the table screen to win every table. Remove this before a real launch.
+let typed = '';
+$('dtable').addEventListener('keydown', e => { typed = (typed + e.key).slice(-6).toLowerCase(); if (typed === 'unlock') { run.own = LADDER.map(b => b.table); saveRun(); Sound.play('unlock'); openTables(); tableUI(); } });
+function endRung() { // called once the round is won or lost
+  const won = G.winner === 0, boss = G.rung === LADDER.length - 1, bot = G.bot.name;
+  if (G.practice) {
+    $('et').textContent = won ? `You beat ${bot}` : `${bot} wins`; $('ep').textContent = won ? "That was practice, so it doesn't count for your ladder run." : 'Just practice. Your ladder run is safe.';
+    $('next').disabled = false; $('next').textContent = 'Practice again'; const i = G.rung;
+    $('next').onclick = () => { $('dend').close(); openLadder(i); };
+    return;
+  }
+  const prizeTable = won && !run.own.includes(G.bot.table) ? G.bot.table : null;
+  if (prizeTable) { run.own.push(prizeTable); Sound.play('unlock', 0, .5); }
+  run.best = Math.max(run.best, G.rung + (won ? 1 : 0));
+  if (!won || boss) { logged = false; record(); }
+  $('et').textContent = won ? (boss ? 'You beat the ladder!' : `${bot} is out`) : `${bot} wins`;
+  if (won && !boss) {
+    const prize = Object.keys(POWER)[Math.floor(Math.random() * 4)], keep = G.powers[0].slice(), room = keep.length < 3;
+    if (room) keep.push(prize);
+    Object.assign(run, { rung: G.rung + 1, powers: keep, secs: run.secs + Math.round((now - beganAt) / 1000) });
+    $('ep').textContent = (room ? `You earned ${POWER[prize].name}. ` : 'You already hold three power cards, so no new one this time. ') + `Next up is ${LADDER[run.rung].name}, bot ${run.rung + 1} of ${LADDER.length}.`;
+  } else {
+    $('ep').textContent = won ? `All ${LADDER.length} bots, not one loss.` : `Your run ends at bot ${G.rung + 1} of ${LADDER.length}. Best run: ${run.best} beaten.`;
+    Object.assign(run, { rung: 0, powers: [], secs: 0 });
+  }
+  if (prizeTable) $('ep').textContent = `You won the ${Table.TABLES[prizeTable].name} table! ` + $('ep').textContent;
+  saveRun();
+  $('next').disabled = false; $('next').textContent = won && !boss ? 'Keep climbing' : 'Back to the ladder';
+  $('next').onclick = () => { $('dend').close(); openLadder(); };
+}
+$('fight').onclick = () => { hangUp(); for (const d of ['dladder', 'dmenu']) $(d).close(); beginRung(); };
+$('lback').onclick = () => { $('dladder').close(); if (!$('dmenu').open) openMenu(); };
+$('dladder').addEventListener('cancel', e => { e.preventDefault(); $('lback').click(); });
+
 function startRound() {
+  ice = [0, 0]; tip = '';
   jobs = []; stuck = false; sel = null; drop(); hinted = null;
   msg = G.low === 0 ? 'No spit pile. Clear your cards first and you win the game.'
-    : G.low === 1 ? `${foe('The bot')} has no spit pile. Clear your cards first or you lose the game.` : Table.name + '. Get ready.';
+    : G.low === 1 ? `${foe('The bot')} has no spit pile. Clear your cards first or you lose the game.` : G.tables && G.tables[1] ? `${G.rung !== undefined ? G.bot.name : Table.name}: ${Curse.rule(G.tables[1], true)}` : Table.name + '. Get ready.';
   render();
   dealOut();
   const beat = (ms, t) => later(ms, () => { call(t); Sound.play('count', t === '1'); });
@@ -207,6 +388,7 @@ function dealOut() { // the starting hands fly out from both spit piles
 }
 function flip() {
   stuck = false;
+  if (G.phase === 'ready') Curse.start(G, now);
   const from = [rect(slot('spit', 0)), rect(slot('botspit', 0))];
   const who = Spit.spit(G);
   sel = null;
@@ -223,15 +405,27 @@ function showSpit(who, from) {
   who.forEach(p => fly(from[p], slot('shared', G.shared.length === 1 ? 0 : p), 220));
 }
 
-const botWait = () => SPEED[G.speed || opt.speed] * (.7 + Math.random() * .6);
+const botWait = () => Math.random() < (G.bot.burst || 0) ? 260 : G.bot.ms * (.7 + Math.random() * .6);
 function botTurn() {
   if (G.phase !== 'play') return;
-  const m = Spit.findMove(G, 1);
+  if (frozen(1)) return later(ice[1] - now + G.bot.ms * .4, botTurn);
+  if (G.powers[1].length && Math.random() < .28) { // bots sit on their power cards for a bit
+    const k = G.powers[1].findIndex(x => Spit.usable(G, 1, x) && !(x === 'freeze' && frozen(0)));
+    if (k >= 0) { showPower(1, Spit.usePower(G, 1, k)); settle(); if (G.phase === 'play' && !stuck) later(botWait(), botTurn); return; }
+  }
+  // The bot plays by the same curses you do. It can't use cards it couldn't see.
+  const can = x => x && Curse.allows(G, 1, x.from, x.to, now) && !Curse.hidden(G, 1, x.from, now), next = Spit.findMove(G, 1);
+  let m = [G.bot.save && Spit.findPair(G, 1), next].find(can);
+  if (!m && next) { // the best move is cursed, so look for another
+    for (let i = 0; i < 5 && !m; i++) m = Spit.targets(G, 1, i).filter(to => to.t === 'shared').map(to => ({ from: i, to })).find(can);
+    if (!m) return later(300, botTurn);
+  }
   if (m) {
     const a = rect(slot('bot', m.from)), src = G.stock[1][m.from], cards = src.slice(-Spit.run(src));
-    Spit.move(G, 1, m.from, m.to);
+    Spit.move(G, 1, m.from, m.to); Curse.played(G, 1, m.to, now);
     render();
     showFoe(a, m.to, cards);
+    earned(1, G.got);
     settle();
   }
   if (G.phase === 'play' && !stuck) later(botWait(), botTurn);
@@ -255,14 +449,14 @@ function settle() {
       sel = null; jobs = [];
       msg = G.spit[0].length || G.spit[1].length ? 'Nobody can move. Flipping new cards.' : 'Nobody can move and the spit piles are empty.';
       later(1300, flip);
-    } else msg = !me ? 'You have no moves. Waiting for the bot.' : !bot ? 'The bot is stuck. You still have a move.' : '';
+    } else msg = !me ? `You have no moves. Waiting for ${them()}.` : !bot ? `${cap(them())} is stuck. You still have a move.` : '';
   } else {
     jobs = []; sel = null; drop(); call('');
     if (G.phase === 'pick') {
       if (!oneRound()) Sound.play('tower', Math.max(...G.shared.map(p => p.length)));
       if (G.winner === 0) msg = (G.stale ? 'Stalemate. You have fewer cards left. ' : 'You cleared your piles. ') + 'Tap the smaller stack to take it.';
       else {
-        msg = G.stale ? 'Stalemate. The bot has fewer cards left, so it picks.' : 'The bot cleared its piles and picks first.';
+        msg = G.stale ? `Stalemate. ${cap(them())} has fewer cards left and picks.` : `${cap(them())} cleared their piles and picks first.`;
         later(2000, () => { Spit.pick(G, 1, G.shared[0].length <= G.shared[1].length ? 0 : 1); Sound.play('scoop'); settle(); });
       }
       if (oneRound()) { msg = ''; later(700, showEnd); jobs = jobs.slice(-1); }
@@ -274,12 +468,13 @@ function settle() {
 function showEnd() {
   const won = G.winner === 0, over = G.phase === 'over' || oneRound();
   Sound.play(won ? 'win' : 'lose');
+  if (over && G.rung !== undefined) { endRung(); if (!$('dend').open) $('dend').showModal(); return; }
   if (over) record();
   $('et').textContent = over ? (won ? 'You win' : foe('The bot') + ' wins') : G.stale ? 'Stalemate' : won ? 'Your round' : foe('Bot') + "'s round";
   const cards = n => n === 0 ? 'no cards' : n === 1 ? '1 card' : n + ' cards';
   $('ep').textContent = over
     ? `${won ? 'You' : foe('The bot')} cleared all five piles first in round ${G.round}.`
-    : `You picked up ${cards(G.took[0])} and ${net ? 'your opponent' : 'the bot'} picked up ${cards(G.took[1])}. You now have ${G.decks[0].length} and ${net ? 'they have' : 'the bot has'} ${G.decks[1].length}.`;
+    : `You picked up ${cards(G.took[0])} and ${them()} picked up ${cards(G.took[1])}. You now have ${G.decks[0].length} and ${net ? 'they have' : them() + ' has'} ${G.decks[1].length}.`;
   $('next').textContent = over ? 'Play again' : 'Next round';
   $('next').disabled = false;
   $('next').onclick = () => { if (net) return ready(); $('dend').close(); if (over) begin(); else { Spit.deal(G); startRound(); } };
@@ -290,7 +485,9 @@ function showEnd() {
 function play(from, to, a) {
   a = a || rect(slot('stock', from));
   const src = G.stock[0][from], cards = src.slice(-Spit.run(src));
-  if (net ? !netMove(from, to) : !Spit.move(G, 0, from, to)) return no(slot(to.t, to.i));
+  if (frozen(0) || !Curse.allows(G, 0, from, to, clock()) || (net ? !netMove(from, to) : !Spit.move(G, 0, from, to))) return no(slot(to.t, to.i));
+  Curse.played(G, 0, to, clock());
+  if (!net) earned(0, G.got); else if (G.power && to.t === 'shared' && tip.startsWith('Wild')) tip = '';
   sel = null; hinted = null;
   render();
   const el = slot(to.t, to.i);
@@ -371,7 +568,8 @@ addEventListener('keydown', e => {
     const i = e.key === 'ArrowLeft' ? 0 : G.shared.length - 1;
     if (G.phase === 'pick' && G.winner === 0) pickPile(i);
     else if (sel !== null) play(sel, { t: 'shared', i });
-  } else if (e.key === ' ' && net) { e.preventDefault(); callSpit(); }
+  } else if (KEYS.includes(e.key.toUpperCase())) power(KEYS.indexOf(e.key.toUpperCase()));
+  else if (e.key === ' ' && net) { e.preventDefault(); callSpit(); }
   else if (e.key === 'Escape') { sel = null; render(); }
 });
 
@@ -385,16 +583,21 @@ $('hint').onclick = () => {
 $('help').onclick = () => $('dhelp').showModal();
 $('closehelp').onclick = () => $('dhelp').close();
 const form = $('opts'); // use namedItem: form.elements.length is the number of fields, not the Length option
+Table.changed = () => render();
 function openMenu() {
   for (const k in opt) form.elements.namedItem(k).value = opt[k];
-  $('vfx').value = Sound.vol.fx; $('vmusic').value = Sound.vol.music;
+  tableUI(); $('vfx').value = Sound.vol.fx; $('vmusic').value = Sound.vol.music;
   netError(''); modeUI();
   $('dmenu').showModal();
 }
 function modeUI() {
   const on = form.elements.namedItem('mode').value === 'online';
-  $('speedbox').hidden = on; $('joinbox').hidden = $('orhost').hidden = !on;
-  $('start').textContent = on ? 'Make a room' : G ? 'Start new game' : 'Start game';
+  const lad = form.elements.namedItem('mode').value === 'ladder';
+  $('speedbox').hidden = on || lad; $('powbox').hidden = $('lenbox').hidden = $('shufbox').hidden = lad; $('ladinfo').hidden = !lad;
+  tableUI();
+  $('ladinfo').textContent = `Beat ${LADDER.length} bots in a row. The last one is the boss.` + (run.best ? ` Best run: ${run.best}.` : '');
+  $('joinbox').hidden = $('orhost').hidden = !on;
+  $('start').textContent = on ? 'Make a room' : lad ? (run.rung ? 'Continue the ladder' : 'Climb the ladder') : G ? 'Start new game' : 'Start game';
   $('resume').hidden = !G; $('resume').textContent = net ? 'Back to the match' : 'Back to this game';
 }
 form.addEventListener('change', e => { if (e.target.name === 'mode') { netError(''); modeUI(); } });
@@ -410,7 +613,8 @@ form.onsubmit = e => {
   e.preventDefault();
   for (const k in opt) opt[k] = form.elements.namedItem(k).value;
   try { localStorage.setItem('spit-options', JSON.stringify(opt)); } catch {}
-  if (opt.mode === 'online') return connect({ t: 'create', layout: opt.layout, length: opt.length, shuffle: opt.shuffle });
+  if (opt.mode === 'ladder') { $('dmenu').close(); return openLadder(); }
+  if (opt.mode === 'online') return connect({ power: opt.power, table: myTable(), t: 'create', layout: opt.layout, length: opt.length, shuffle: opt.shuffle });
   hangUp();
   $('dmenu').close(); begin();
 };
@@ -461,22 +665,26 @@ function hear(m) {
     // If the opponent moved, remember where that card was before the table changes.
     const a = m.ev && m.ev.t === 'move' && m.ev.p === 1 ? rect(slot('bot', m.ev.from)) : null;
     const from = [rect(slot('spit', 0)), rect(slot('botspit', 0))], was = G && !fresh ? G.phase : '';
+    ice = m.ice.map(ms => ms ? performance.now() + ms : 0);
     m.warnAt = m.warn.map(ms => ms ? performance.now() + ms : 0);
     net = { ...seat, ...m, id: old.id, pending: old.pending.filter(p => p.id > m.ack) };
     G = m.G; delete net.G;
     if (fresh) { for (const d of ['dmenu', 'dlobby', 'dend']) $(d).close(); }
-    if (net.table !== undefined) Table.set(Table.POOL[net.table % Table.POOL.length]); // both players sit at the same table
+    G.fx = G.fx.map(f => Curse.shift(f, performance.now()));
+    const base = Table.POOL[net.table % Table.POOL.length]; // the table for anyone who didn't bring one
+    Table.set(G.tables[1] || base, G.tables[0] || base);
     net.pending.forEach(guess);
     if (m.bad !== null) { sel = null; drop(); no($('merow')); }
     netSettle(m.ev, a, from, was, m.bad !== null);
   }
 }
 function guess(p) { // play your own move right away, before the server answers
+  const c = Spit.top(G.stock[0][p.from]); if (!c || c.r !== p.r || c.s !== p.s) return false; // a curse moved it
   return Spit.move(G, 0, p.from, p.to, true); // only the server ends a round
 }
 function netMove(from, to) {
   if (net.flipping || net.away) return false;
-  const p = { id: net.id + 1, from, to };
+  const { r, s } = Spit.top(G.stock[0][from]), p = { id: net.id + 1, from, to, r, s };
   if (!guess(p)) return false;
   net.id++; net.pending.push(p); net.called[0] = false;
   send({ t: 'move', ...p });
@@ -489,6 +697,7 @@ const AWAY = 'Your opponent lost connection. The match ends in a few seconds if 
 // What to say during play. No help here: spotting your own moves is the game.
 function netMsg(rejected) {
   if (net.away) return AWAY;
+  if (frozen(0)) return "You're frozen.";
   const secs = net.warnAt.map(t => t && !net.pending.length ? Math.max(1, Math.ceil((t - performance.now()) / 1000)) : 0);
   if (secs[0]) return `Play a card or press Spit. You lose in ${secs[0]}.`;
   if (rejected) return 'Too slow!';
@@ -510,6 +719,9 @@ function netSettle(ev, a, from, was, rejected) {
     if (ev && ev.t === 'spit') { sel = null; drop(); jobs = []; showSpit(ev.who, from); }
     else render();
     if (ev && ev.t === 'move' && ev.p === 1) showFoe(a, ev.to, ev.cards);
+    if (ev && ev.t === 'power') showPower(ev.p, ev.did);
+    if (ev && ev.t === 'curse') struck(ev);
+    if (ev && ev.t === 'move') earned(ev.p, ev.got);
     if (ev && ev.t === 'call' && ev.p === 1 && ev.on) Sound.play('callspit');
     return;
   }
@@ -525,6 +737,7 @@ function netSettle(ev, a, from, was, rejected) {
     if (ev && ev.t === 'pick' && ev.p === 1) Sound.play('scoop');
     if (was !== G.phase) later(600, netEnd); else if ($('dend').open) readyUI();
   }
+  if (ev && ev.t === 'power') showPower(ev.p, ev.did);
   if (ev && ev.t === 'move' && ev.p === 1) showFoe(a, ev.to, ev.cards);
 }
 function netEnd() {
@@ -538,7 +751,7 @@ function netEnd() {
     $('next').textContent = 'Back to menu'; $('next').disabled = false;
     $('next').onclick = () => { $('dend').close(); hangUp(); openMenu(); };
     if (!net.finished) record();
-    for (const d of ['dmenu', 'dhelp', 'dhist']) $(d).close();
+    for (const d of ['dmenu', 'dhelp', 'dhist', 'dladder', 'dtable']) $(d).close();
     if (!w) { Sound.play(G.winner === 0 ? 'win' : 'lose'); $('dend').showModal(); }
     return;
   }
@@ -553,7 +766,7 @@ function ready() { send({ t: 'next' }); }
 $('join').onclick = () => {
   const code = $('code').value.trim().toUpperCase();
   if (code.length !== 4) return netError('Room codes have four letters.');
-  connect({ t: 'join', code });
+  connect({ t: 'join', code, table: myTable() });
 };
 $('code').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('join').click(); } };
 $('unlobby').onclick = () => { hangUp(); $('dlobby').close(); openMenu(); };
@@ -571,7 +784,8 @@ try { Object.assign(opt, JSON.parse(localStorage.getItem('spit-options') || '{}'
 // If the page updates while a game is on, carry the game over.
 function boot(d) {
   if (d && d.G) {
-    G = d.G; if (Table.has(G.table)) Table.set(G.table); beganAt = now - (d.ms || 0); logged = !!d.logged;
+    G = d.G; G.powers ||= [[], []]; G.wild ||= [false, false]; G.bot ||= BOTS[G.speed] || BOTS.Easy; // a game from an older version may lack these
+    G.fx = null; Curse.start(G, 0); if (Table.has(G.table)) Table.set(G.table, G.tables && G.tables[0] || G.table); beganAt = now - (d.ms || 0); logged = !!d.logged;
     for (const k in opt) if (d.opt && typeof d.opt[k] === 'string') opt[k] = d.opt[k]; // a game from an older version may lack some options
     render();
     if (G.phase === 'ready') startRound();

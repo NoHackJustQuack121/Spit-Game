@@ -23,7 +23,7 @@ class Player {
     else if (G.phase === 'pick' && G.winner === 0) this.send({ t: 'pick', i: 0 });
     else if (G.phase === 'play' && !m.flipping && m.ack === this.id) {
       const f = Spit.findMove(G, 0);
-      if (f) this.send({ t: 'move', id: ++this.id, ...f }); else if (!m.called[0]) this.send({ t: 'spit' });
+      if (f) { const c = Spit.top(G.stock[0][f.from]); this.send({ t: 'move', id: ++this.id, r: c.r, s: c.s, ...f }); } else if (!m.called[0]) this.send({ t: 'spit' });
     }
   }
 }
@@ -38,7 +38,7 @@ const until = async (f, ms, what) => { const t = Date.now(); while (!f()) { if (
   const srv = spawn('node', [__dirname + '/server.js'], { env: { ...process.env, PORT, SPIT_FAST: 1 }, stdio: ['ignore', 'pipe', 'inherit'] });
   let died = false; srv.on('exit', () => died = true); await new Promise(r => srv.stdout.once('data', r));
   try {
-    const games = await Promise.all([...Array(12)].map((_, i) => pair({ length: i % 2 ? 'one' : 'full', layout: i % 3 ? '1-2-3-4-5' : '1-1-6-1-1' })));
+    const games = await Promise.all([...Array(12)].map((_, i) => pair({ power: i % 4 < 2, table: ['moon', 'blossom', 'bay'][i % 3], length: i % 2 ? 'one' : 'full', layout: i % 3 ? '1-2-3-4-5' : '1-1-6-1-1' })));
     await until(() => games.every(([a, b]) => a.ends > 5 && b.ends > 5), 60000, 'rounds');
     console.log('12 matches at once, rounds each:', games.map(g => g[0].ends).join(' '), 'plays that lost a race:', games.flat().reduce((n, p) => n + p.bad, 0));
     { const c = await new Player().open(); c.send({ t: 'join', code: games[0][0].seat.code }); await until(() => c.error, 1000, 'full room'); console.log('third player:', c.error); }

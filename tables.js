@@ -131,7 +131,8 @@ const Table = (() => {
 
   const cv = document.getElementById('paint'), calm = matchMedia('(prefers-reduced-motion:reduce)');
   const gl = cv.getContext('webgl', { antialias: false }), made = {};
-  let cur = TABLES.paint, id = 'paint', prog = null, began = 0, edge = .5, want = .5, swap = null, eyes = .85;
+  const api = {};
+  let ids = ['paint', 'paint'], progs = [null, null], began = 0, edge = .5, want = .5, swap = null, eyes = .85; // [yours, theirs]
 
   function build(key) { // each scene is compiled the first time it is used
     if (made[key] || !gl) return made[key];
@@ -144,10 +145,13 @@ const Table = (() => {
     const u = {}; for (const k of ['r', 't', 'e', 'm', 'cover']) u[k] = gl.getUniformLocation(pr, k);
     return made[key] = { pr, u };
   }
-  function dress(key) { // colours outside the canvas, and the plain two-colour table if the graphics card can't draw
-    id = key; cur = TABLES[key];
-    for (const k in cur.css) document.documentElement.style.setProperty('--' + k, cur.css[k]);
-    if (gl) { prog = build(key); cv.style.visibility = prog ? '' : 'hidden'; began = performance.now(); }
+  function dress(next) { // colours outside the canvas, and the plain two-colour table if the graphics card can't draw
+    ids = next; const [mine, theirs] = ids.map(k => TABLES[k].css), root = document.documentElement.style, top = document.querySelector('.half.bot').style;
+    for (const k in mine) root.setProperty('--' + k, mine[k]);
+    root.setProperty('--plum', theirs.plum); root.setProperty('--foe', theirs.foe);
+    for (const k of ['b1', 'b2', 'b3', 'b4']) top.setProperty('--' + k, theirs[k]);
+    if (gl) { progs = ids.map(build); cv.style.visibility = progs[0] && progs[1] ? '' : 'hidden'; began = performance.now(); }
+    if (api.changed) api.changed(); // lets the page redraw card backs
   }
   if (gl) {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -160,41 +164,53 @@ const Table = (() => {
       let cover = 0;
       if (swap) { // the old table crumbles away, then the new one fills in
         const k = (ms - swap.at) / 260;
-        if (k >= 1 && !swap.done) { swap.done = true; dress(swap.key); }
+        if (k >= 1 && !swap.done) { swap.done = true; dress(swap.ids); }
         cover = k < 1 ? Math.max(0, k) : 2 - k; if (k >= 2) { swap = null; cover = 0; }
       }
-      if (!prog) return;
+      if (!progs[0] || !progs[1]) return;
       const w = Math.ceil(innerWidth / 4), hh = Math.ceil(innerHeight / 4);
       if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; gl.viewport(0, 0, w, hh); }
       edge += (want - edge) * .04;
-      gl.useProgram(prog.pr);
-      gl.uniform2f(prog.u.r, w, hh); gl.uniform1f(prog.u.t, calm.matches ? 3 : (ms - began) / 1000 + 3);
-      gl.uniform1f(prog.u.e, edge); gl.uniform1f(prog.u.m, eyes); gl.uniform1f(prog.u.cover, cover);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const draw = prog => {
+        gl.useProgram(prog.pr);
+        gl.uniform2f(prog.u.r, w, hh); gl.uniform1f(prog.u.t, calm.matches ? 3 : (ms - began) / 1000 + 3);
+        gl.uniform1f(prog.u.e, edge); gl.uniform1f(prog.u.m, eyes); gl.uniform1f(prog.u.cover, cover);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      };
+      draw(progs[0]);
+      if (ids[0] !== ids[1]) { // their table fills the top half, with a bright seam between the two
+        const y = Math.round(edge * hh);
+        gl.enable(gl.SCISSOR_TEST); gl.scissor(0, y, w, hh); draw(progs[1]);
+        if (!cover) { gl.scissor(0, y - 1, w, 3); gl.clearColor(1, .88, .55, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+        gl.disable(gl.SCISSOR_TEST);
+      }
     };
     requestAnimationFrame(loop);
-    cv.addEventListener('webglcontextlost', () => { prog = null; cv.style.visibility = 'hidden'; });
+    cv.addEventListener('webglcontextlost', () => { progs = [null, null]; cv.style.visibility = 'hidden'; });
   }
-  dress('paint');
+  dress(['paint', 'paint']);
 
   const POOL = Object.keys(TABLES).filter(k => !TABLES[k].only);
-  return {
+  return Object.defineProperties(api, Object.getOwnPropertyDescriptors({
     TABLES, POOL,
-    get id() { return swap && !swap.done ? swap.key : id; },
-    get name() { return TABLES[this.id].name; },
-    get back() { return TABLES[this.id].back; },
+    get ids() { return swap && !swap.done ? swap.ids : ids; }, // [yours, theirs]
+    get name() { return TABLES[this.ids[1]].name; },
+    back: side => TABLES[ids[side]].back,
     has: k => Object.hasOwn(TABLES, k),
     // A random table for a new game, never the same one twice in a row. The Hard bot always plays at home.
     draw(speed) {
       const home = Object.keys(TABLES).find(k => TABLES[k].only === speed); if (home) return home;
       const rest = POOL.filter(k => k !== this.last); return this.last = rest[Math.floor(Math.random() * rest.length)];
     },
-    set(key) {
-      if (!TABLES[key] || key === this.id) return;
-      if (!gl || calm.matches || document.hidden) { swap = null; dress(key); } else { build(key); swap = { key, at: performance.now(), done: false }; }
-      if (typeof Sound !== 'undefined') Sound.mood(TABLES[key].music);
+    // Set the opponent's table, and yours if it is a different one.
+    set(theirs, mine = theirs) {
+      if (!TABLES[theirs] || !TABLES[mine]) return;
+      const [a, b] = this.ids; if (a === mine && b === theirs) return;
+      const next = [mine, theirs];
+      if (!gl || calm.matches || document.hidden) { swap = null; dress(next); } else { next.forEach(build); swap = { ids: next, at: performance.now(), done: false }; }
+      if (typeof Sound !== 'undefined') Sound.mood(TABLES[theirs].music);
     },
     // tide goes from -1 (losing) to 1 (winning); eyeline is where the Furnace's eyes sit, as a share of the screen height
     lean(tide, eyeline) { want = .5 + tide * .3; eyes = eyeline; },
-  };
+  }));
 })();
